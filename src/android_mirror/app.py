@@ -21,10 +21,11 @@ from .embed import EmbedMixin
 from .ui_updates import UpdatesMixin
 from .ui_diagnostic import DiagnosticMixin
 from .ui_install import InstallMixin
+from .ui_selfupdate import AppUpdateMixin
 
 
 class ScrcpyGUI(TabsMixin, DevicesMixin, MirrorMixin, EmbedMixin, UpdatesMixin, DiagnosticMixin,
-                InstallMixin):
+                InstallMixin, AppUpdateMixin):
     # Choix proposes (valeur scrcpy, libelle affiche). 'auto' = option non transmise.
     VIDEO_SOURCES = cfgfile.VIDEO_SOURCES
     CAMERA_FACINGS = cfgfile.CAMERA_FACINGS
@@ -116,6 +117,8 @@ class ScrcpyGUI(TabsMixin, DevicesMixin, MirrorMixin, EmbedMixin, UpdatesMixin, 
             'shortcut_mod': tk.StringVar(value='auto'),
             # Enregistrement
             'record_no_window': tk.BooleanVar(value=False),
+            # Mise a jour de l'application : verification automatique (24 h, exe uniquement)
+            'auto_check_app_update': tk.BooleanVar(value=True),
         }
         # 5 dernieres IP Wi-Fi utilisees (la plus recente en premier)
         self.recent_ips = []
@@ -137,6 +140,8 @@ class ScrcpyGUI(TabsMixin, DevicesMixin, MirrorMixin, EmbedMixin, UpdatesMixin, 
         self._detected_error = None     # cle error_solutions affichee dans le bandeau
         self._last_error_msg = None
         self._infobar_key = None
+        self.app_update_info = None     # release plus recente de l'application (selfupdate)
+        self._app_update_dismissed = False
         self._placeholder_key = None
         self._log_open = False
         self.log_errors = 0
@@ -158,6 +163,8 @@ class ScrcpyGUI(TabsMixin, DevicesMixin, MirrorMixin, EmbedMixin, UpdatesMixin, 
 
         # Vérifier les mises à jour au démarrage (en arrière-plan)
         threading.Thread(target=self.check_update_silent, daemon=True).start()
+        # Application elle-meme : exe uniquement, au plus une fois par 24 h
+        self.check_app_update_silent()
     
     def find_scrcpy_directory(self):
         """Cherche scrcpy : dossier des donnees (scrcpy/), dossier de l'exe, puis ancien
@@ -521,7 +528,8 @@ class ScrcpyGUI(TabsMixin, DevicesMixin, MirrorMixin, EmbedMixin, UpdatesMixin, 
         self.placeholder.place(relx=0.5, rely=0.5, anchor='center')
 
     def _infobar_spec(self):
-        """(type, message, action, commande, fermable, style_action) ou None."""
+        """(type, message, action, commande, fermable, style_action) ou None.
+        fermable : bool (croix = _dismiss_infobar) ou fonction appelee par la croix."""
         if not self.is_scrcpy_installed():
             return ('error', "scrcpy n’est pas installé.", "Installer scrcpy",
                     self.install_scrcpy_from_banner, False, 'TButton')
@@ -549,6 +557,11 @@ class ScrcpyGUI(TabsMixin, DevicesMixin, MirrorMixin, EmbedMixin, UpdatesMixin, 
             name = os.path.basename(self.record_file or '')
             return ('info', f"Enregistrement en cours ({name}).", "Arrêter",
                     self.stop_recording, False, 'Danger.TButton')
+        # Priorite la plus basse : jamais au-dessus d'une erreur ou d'un enregistrement
+        info = self.app_update_info
+        if info and info.get('newer') and not self._app_update_dismissed:
+            return ('info', f"Android Mirror {info['version']} est disponible.", "Mettre à jour",
+                    self.app_update_from_banner, self.dismiss_app_update, 'Accent.TButton')
         return None
 
     def _refresh_infobar(self):
@@ -574,7 +587,8 @@ class ScrcpyGUI(TabsMixin, DevicesMixin, MirrorMixin, EmbedMixin, UpdatesMixin, 
         ttk.Label(bar, text=icon, style=f'InfoBarIcon.{kind}.TLabel').pack(side=tk.LEFT, padx=(0, px(10)))
         if dismissible:
             close = ttk.Button(bar, text=ICONS['close'], style=f'InfoBarClose.{kind}.TButton',
-                               command=self._dismiss_infobar)
+                               command=dismissible if callable(dismissible)
+                               else self._dismiss_infobar)
             close.pack(side=tk.RIGHT, padx=(px(4), 0))
             Tooltip(close, "Masquer")
         ttk.Button(bar, text=action, style=action_style, command=command).pack(side=tk.RIGHT)

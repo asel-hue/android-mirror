@@ -39,7 +39,19 @@ jobs:
           --paths src
           src/AndroidMirror.pyw
 
+      # Nom stable sans espace (attendu par la mise à jour intégrée) + sommes SHA-256
+      - name: Renommer l'exe et calculer SHA256SUMS.txt
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force release | Out-Null
+          Copy-Item "dist/Android Mirror.exe" "release/Android-Mirror.exe"
+          $hash = (Get-FileHash "release/Android-Mirror.exe" -Algorithm SHA256).Hash.ToLower()
+          Set-Content -Path "release/SHA256SUMS.txt" -Value "$hash  Android-Mirror.exe" -Encoding ascii
+          Get-Content "release/SHA256SUMS.txt"
+
       - name: Publier l'exe sur la release du tag
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/*.exe
+          files: |
+            release/Android-Mirror.exe
+            release/SHA256SUMS.txt

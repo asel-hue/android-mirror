@@ -20,7 +20,8 @@ SHORTCUT_MODS = [('auto', "Par défaut (Alt gauche / Win gauche)"),
 
 # Reglages persistes dans config.ini [settings] (cle config.ini -> cle self.config)
 BOOL_SETTINGS = ['turn_screen_off', 'stay_awake', 'fullscreen', 'show_touches', 'no_audio',
-                 'new_display', 'no_control', 'always_on_top', 'record_no_window']
+                 'new_display', 'no_control', 'always_on_top', 'record_no_window',
+                 'auto_check_app_update']
 STR_SETTINGS = ['max_size', 'bitrate', 'max_fps', 'video_source', 'camera_facing',
                 'audio_source', 'new_display_size', 'start_app', 'keyboard', 'mouse',
                 'shortcut_mod']
@@ -169,3 +170,32 @@ def write_settings(config_file, settings, record_path, last_ip, recent_ips,
     config.set('settings', 'recent_ips', ','.join(recent_ips[:5]))
     with open(config_file, 'w', encoding='utf-8') as f:
         config.write(f)
+
+
+def read_app_update_check(config_file):
+    """Horodatage (epoch) de la dernière vérification de mise à jour de l'application
+    ([app_update] last_check), ou None."""
+    try:
+        if os.path.exists(config_file):
+            config = configparser.ConfigParser(interpolation=None)
+            config.read(config_file, encoding='utf-8')
+            if config.has_option('app_update', 'last_check'):
+                return float(config.get('app_update', 'last_check'))
+    except Exception:
+        pass
+    return None
+
+
+def write_app_update_check(config_file, timestamp):
+    """Enregistre [app_update] last_check en conservant le reste. Silencieux."""
+    try:
+        config = configparser.ConfigParser(interpolation=None)
+        if os.path.exists(config_file):
+            config.read(config_file, encoding='utf-8')
+        if not config.has_section('app_update'):
+            config.add_section('app_update')
+        config.set('app_update', 'last_check', str(int(timestamp)))
+        with open(config_file, 'w', encoding='utf-8') as f:
+            config.write(f)
+    except Exception:
+        pass

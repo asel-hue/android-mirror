@@ -355,6 +355,9 @@ class TabsMixin:
         self._text_hint(self.update_result_text, "La recherche compare la version installée à la "
                                                  "dernière version publiée sur GitHub.")
 
+        # === Mise a jour de l'application (releases GitHub d'Android Mirror) ===
+        self.create_app_update_card(scrollable_frame)
+
         # === Installation (copie hors OneDrive, raccourcis, desinstallation) ===
         self.create_install_card(scrollable_frame)
 

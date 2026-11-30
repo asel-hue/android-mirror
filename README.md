@@ -25,7 +25,7 @@ Interface Windows (Python/Tkinter) pour afficher et contrôler un téléphone An
 
 ## Installation
 
-1. Téléchargez `Android Mirror.exe` depuis la page [Releases](../../releases) (un seul fichier, aucune installation requise).
+1. Téléchargez `Android-Mirror.exe` depuis la page [Releases](../../releases) (un seul fichier, aucune installation requise ; vous pouvez le renommer).
 2. Lancez-le. **SmartScreen** peut afficher « Windows a protégé votre ordinateur » (exe non signé) : cliquez sur **Informations complémentaires** › **Exécuter quand même**.
 3. Au premier démarrage, cliquez sur **Installer scrcpy** (téléchargé dans `%LOCALAPPDATA%\AndroidMirror\scrcpy\`).
 4. Facultatif : onglet **Diagnostic** › carte **Installation** › **Installer sur ce PC**. L'exe est copié dans `%LOCALAPPDATA%\Programs\Android Mirror\` (hors OneDrive) et un raccourci est ajouté au menu Démarrer ; l'application propose ensuite de se relancer depuis ce nouvel emplacement. L'exe téléchargé peut alors être supprimé.
@@ -33,6 +33,13 @@ Interface Windows (Python/Tkinter) pour afficher et contrôler un téléphone An
 La carte **Installation** permet aussi de créer ou supprimer les raccourcis **Bureau** et **menu Démarrer**, de mettre à jour la copie installée (lancer le nouvel exe téléchargé puis **Mettre à jour la copie installée**) et de **Désinstaller** : raccourcis et exe installé sont supprimés à la fermeture de l'application ; les réglages (`%LOCALAPPDATA%\AndroidMirror\`) sont conservés, sauf si vous cochez « supprimer aussi mes réglages ». La version de l'application est affichée dans l'onglet Aide (carte *À propos*).
 
 L'exe est autonome (`--onefile`) : à chaque lancement il se décompresse dans un dossier temporaire, d'où un démarrage de une à quelques secondes.
+
+### Mises à jour
+
+- **Application** : au démarrage de l'exe, Android Mirror interroge au plus une fois par 24 h la dernière release GitHub (`asel-hue/android-mirror`). Si une version plus récente existe, un bandeau « Android Mirror X.Y.Z est disponible » propose **Mettre à jour** (il ne passe jamais devant une erreur). Recherche manuelle : onglet **Diagnostic** › carte *Mise à jour d'Android Mirror* › **Rechercher une mise à jour de l'application** ; la case « Rechercher automatiquement… » désactive la vérification au démarrage (aucune vérification depuis les sources).
+- **Installation** : après confirmation (refusée pendant un enregistrement), l'exe de la release est téléchargé dans un dossier temporaire et son **SHA-256 est vérifié** (champ `digest` fourni par l'API GitHub, sinon `SHA256SUMS.txt` de la release). Sans somme de contrôle, rien n'est installé automatiquement : l'application propose d'ouvrir la page de la release. Le miroir est arrêté, l'application se ferme, puis un petit script remplace l'exe lancé (copie `.old` restaurée si la copie échoue), relance la nouvelle version et supprime le dossier temporaire (journal : `logs\mise_a_jour.log` du dossier des données). Si l'exe est dans un dossier non inscriptible (ex. `Program Files`), un message l'indique : téléchargez la nouvelle version à la main ou utilisez **Installer sur ce PC**.
+- **scrcpy** : onglet Diagnostic › carte *Mise à jour de scrcpy* (téléchargement depuis GitHub, vérification SHA-256, restauration en cas d'échec).
+- Option de test : la variable d'environnement `ANDROID_MIRROR_UPDATE_URL` remplace l'URL de l'API GitHub (ex. `http://127.0.0.1:8000/latest.json`, JSON au format de l'API *releases/latest*) ; les téléchargements en `http://` ne sont acceptés qu'avec elle.
 
 ### Où sont les données ?
 
@@ -91,7 +98,7 @@ src\CREER_EXE_PORTABLE.bat
 
 Le script génère d'abord les métadonnées Windows de l'exe (`python tools\make_version_file.py` → `build\version_info.txt`, passé à PyInstaller par `--version-file`) : description, produit, éditeur et version, lue dans `src/android_mirror/__init__.py` (`__version__`, source unique). Pour une nouvelle version, modifiez `__version__` puis créez le tag `v<version>`. L'exe est construit sans compression UPX (`--noupx`, évite des faux positifs antivirus).
 
-À chaque tag `v*` poussé sur GitHub, le workflow *Release* lance les tests, construit `Android Mirror.exe` et l'ajoute à la release du tag.
+À chaque tag `v*` poussé sur GitHub, le workflow *Release* lance les tests, construit l'exe et l'ajoute à la release du tag sous le nom stable `Android-Mirror.exe`, avec `SHA256SUMS.txt` (utilisé par la mise à jour intégrée).
 
 ## Structure
 
@@ -104,6 +111,8 @@ src/android_mirror/            package de l'application
   ui_mirror.py, ui_updates.py,   onglets, appareils/Wi-Fi, lancement/enregistrement,
   ui_diagnostic.py, embed.py     mise à jour, diagnostic, intégration Win32
   ui_install.py                carte Installation (onglet Diagnostic)
+  ui_selfupdate.py             mise à jour de l'application : bandeau, carte, installation
+  selfupdate.py                releases GitHub de l'app : asset, SHA-256, délai 24 h, script .cmd
   install.py                   installation légère : copie de l'exe, raccourcis, désinstallation
   theme.py                     thème Fluent sombre, DPI, icônes, infobulles
   paths.py                     dossier de l'app, données (LOCALAPPDATA/portable), ressources
