@@ -1,0 +1,820 @@
+# -*- coding: utf-8 -*-
+"""Fenêtre principale d'Android Mirror (classe ScrcpyGUI)."""
+
+import copy
+import os
+import re
+import threading
+import tkinter as tk
+from tkinter import ttk, messagebox
+from datetime import datetime
+
+from . import config as cfgfile
+from . import paths
+from .paths import DATA_FOLDER_NAME
+from .theme import COLORS, ICONS, Tooltip, apply_theme, set_dark_titlebar, style_log_tags
+from .diagnostics import ERROR_SOLUTIONS
+from .ui_tabs import TabsMixin
+from .ui_devices import DevicesMixin
+from .ui_mirror import MirrorMixin
+from .embed import EmbedMixin
+from .ui_updates import UpdatesMixin
+from .ui_diagnostic import DiagnosticMixin
+
+
+class ScrcpyGUI(TabsMixin, DevicesMixin, MirrorMixin, EmbedMixin, UpdatesMixin, DiagnosticMixin):
+    # Choix proposes (valeur scrcpy, libelle affiche). 'auto' = option non transmise.
+    VIDEO_SOURCES = cfgfile.VIDEO_SOURCES
+    CAMERA_FACINGS = cfgfile.CAMERA_FACINGS
+    AUDIO_SOURCES = cfgfile.AUDIO_SOURCES
+    INPUT_MODES = cfgfile.INPUT_MODES
+    SHORTCUT_MODS = cfgfile.SHORTCUT_MODS
+
+    # Reglages persistes dans config.ini [settings] (cle config.ini -> cle self.config)
+    BOOL_SETTINGS = cfgfile.BOOL_SETTINGS
+    STR_SETTINGS = cfgfile.STR_SETTINGS
+
+    def __init__(self, root):
+        self.root = root
+        self.root.title("Android Mirror")
+        self.root.resizable(True, True)
+        
+        # Determiner le dossier de l'application (pour les donnees) - AVANT load_window_geometry
+        # (a cote de l'exe, ou racine du depot "Android Mirror" depuis les sources)
+        self.app_dir = paths.app_dir()
+        
+        # Dossier pour les fichiers generes (config, recordings, logs, scrcpy, etc.)
+        self.data_dir = os.path.join(self.app_dir, DATA_FOLDER_NAME)
+        if not os.path.exists(self.data_dir):
+            os.makedirs(self.data_dir)
+        
+        self.config_file = os.path.join(self.data_dir, "config.ini")
+        
+        # Charger la taille de fenetre sauvegardee ou utiliser la taille par defaut
+        self.window_geometry = "900x720"
+        self.load_window_geometry()
+        
+        # Sauvegarder la geometrie lors de la fermeture
+        self.root.protocol("WM_DELETE_WINDOW", self.on_closing)
+        
+        # Dossier scrcpy dans data_dir (pour installation automatique)
+        self.scrcpy_install_dir = os.path.join(self.data_dir, "scrcpy")
+        
+        # Chercher scrcpy dans l'ordre de priorite:
+        # 1. Meme dossier que l'exe
+        # 2. Dossier AndroidMirror_data/scrcpy/
+        self.scrcpy_dir = self.find_scrcpy_directory()
+        
+        # Sous-dossiers pour les donnees
+        self.recordings_dir = os.path.join(self.data_dir, "recordings")
+        self.screenshots_dir = os.path.join(self.data_dir, "screenshots")
+        self.logs_dir = os.path.join(self.data_dir, "logs")
+        
+        for folder in [self.recordings_dir, self.screenshots_dir, self.logs_dir]:
+            if not os.path.exists(folder):
+                os.makedirs(folder)
+        
+        # Détecter la version actuelle
+        self.current_version = self.detect_current_version()
+        
+        # Configuration
+        self.config = {
+            'turn_screen_off': tk.BooleanVar(value=True),
+            'stay_awake': tk.BooleanVar(value=True),
+            'fullscreen': tk.BooleanVar(value=False),
+            'show_touches': tk.BooleanVar(value=False),
+            'no_audio': tk.BooleanVar(value=False),
+            'max_size': tk.StringVar(value=''),
+            'bitrate': tk.StringVar(value='8M'),
+            'max_fps': tk.StringVar(value=''),
+            'ip_address': tk.StringVar(value=''),
+            'record_path': tk.StringVar(value=self.recordings_dir),
+            # Source video / audio
+            'video_source': tk.StringVar(value='display'),
+            'camera_facing': tk.StringVar(value='back'),
+            'audio_source': tk.StringVar(value='auto'),
+            # Ecran virtuel / application
+            'new_display': tk.BooleanVar(value=False),
+            'new_display_size': tk.StringVar(value=''),
+            'start_app': tk.StringVar(value=''),
+            # Entrees / fenetre
+            'keyboard': tk.StringVar(value='auto'),
+            'mouse': tk.StringVar(value='auto'),
+            'no_control': tk.BooleanVar(value=False),
+            'always_on_top': tk.BooleanVar(value=False),
+            'shortcut_mod': tk.StringVar(value='auto'),
+            # Enregistrement
+            'record_no_window': tk.BooleanVar(value=False),
+        }
+        # 5 dernieres IP Wi-Fi utilisees (la plus recente en premier)
+        self.recent_ips = []
+
+        # Etat d'execution
+        self.supported_options = None   # None = inconnu -> tout est autorise
+        self.device_entries = []        # dicts alignes sur devices_listbox
+        self._device_signature = None   # pour ne logger que les changements
+        self._auto_refresh_running = False
+        self._adb_busy = False          # vrai pendant install/mise a jour (adb arrete)
+        self.record_process = None
+        self.record_file = None
+        self.record_start_time = None
+        self._record_stopping = False
+        self._autosave_job = None
+        self._config_loaded = False
+        # Etat de l'interface (presentation uniquement)
+        self._adb_ok = None             # resultat du dernier `adb devices`
+        self._detected_error = None     # cle error_solutions affichee dans le bandeau
+        self._last_error_msg = None
+        self._infobar_key = None
+        self._placeholder_key = None
+        self._log_open = False
+        self.log_errors = 0
+        
+        # Dictionnaire des erreurs connues et solutions
+        self.error_solutions = copy.deepcopy(ERROR_SOLUTIONS)
+        
+        self.load_config()
+        self.setup_styles()
+        self._apply_saved_geometry()
+        self.create_widgets()
+        self.setup_autosave()
+        self.setup_shortcuts()
+        self.refresh_devices()
+        self.detect_scrcpy_options()
+        self.root.after(5000, self._auto_refresh_tick)
+
+        # Vérifier les mises à jour au démarrage (en arrière-plan)
+        threading.Thread(target=self.check_update_silent, daemon=True).start()
+    
+    def find_scrcpy_directory(self):
+        """Cherche scrcpy dans les emplacements standards"""
+        # Ordre de priorite:
+        # 1. Meme dossier que l'exe
+        # 2. Dossier AndroidMirror_data/scrcpy/
+        
+        possible_paths = [
+            self.app_dir,
+            self.scrcpy_install_dir,
+        ]
+        
+        for path in possible_paths:
+            if path and os.path.exists(path):
+                scrcpy_exe = os.path.join(path, 'scrcpy.exe')
+                if os.path.exists(scrcpy_exe):
+                    return path
+        
+        # Si pas trouve, retourner le dossier d'installation (sera cree plus tard)
+        return self.scrcpy_install_dir
+    
+    def is_scrcpy_installed(self):
+        """Verifie si scrcpy est installe"""
+        if not self.scrcpy_dir:
+            return False
+        scrcpy_exe = os.path.join(self.scrcpy_dir, 'scrcpy.exe')
+        return os.path.exists(scrcpy_exe)
+
+    def setup_styles(self):
+        """Configure le theme visuel (Fluent sombre, voir apply_theme)"""
+        self.colors = dict(COLORS)
+        # alias de compatibilite pour le code existant
+        self.colors.update(card=COLORS['surface'], primary=COLORS['accent'],
+                           secondary=COLORS['accent'], muted=COLORS['text2'])
+        t = apply_theme(self.root, COLORS)
+        self.style, self.fonts, self.px = t['style'], t['fonts'], t['px']
+        self.ui_scale = t['scale']
+        c, s, px, f = COLORS, self.style, self.px, self.fonts
+
+        # Styles complementaires (infobulle, badge, icones sur fonds colores)
+        s.configure('Tooltip.TLabel', background=c['surface2'], foreground=c['text'],
+                    font=f['small'], padding=(px(8), px(4)), relief='solid',
+                    borderwidth=1, bordercolor=c['border_strong'])
+        s.configure('Card.Badge.TLabel', background=c['warning_bg'], foreground=c['warning'],
+                    font=f['small'], padding=(px(8), px(2)))
+        s.configure('Status.Ghost.TButton', padding=(px(10), px(2)))
+        s.configure('Danger.Icon.TButton', background=c['danger'], foreground='#FFFFFF',
+                    bordercolor=c['danger'], lightcolor=c['danger'], darkcolor=c['danger'],
+                    font=f['icon'], padding=(px(8), px(6)), width=-1, anchor='center')
+        st = [('pressed', c['danger_pressed']), ('active', c['danger_hover'])]
+        s.map('Danger.Icon.TButton', background=st, lightcolor=st, darkcolor=st, bordercolor=st)
+
+        def ghost(name, bg, icon=False):
+            s.configure(name, background=bg, foreground=c['text'], bordercolor=bg,
+                        lightcolor=bg, darkcolor=bg, focuscolor=bg,
+                        padding=(px(8), px(4)) if icon else (px(14), px(6)))
+            if icon:
+                s.configure(name, font=f['icon'], width=2)
+            states = [('disabled', bg), ('pressed', c['btn_pressed']), ('active', c['btn_hover'])]
+            s.map(name, background=states, lightcolor=states, darkcolor=states,
+                  bordercolor=[('focus', c['accent']), ('pressed', c['btn_pressed']),
+                               ('active', c['btn_hover'])],
+                  foreground=[('disabled', c['text_disabled']), ('pressed', c['text2'])])
+        ghost('Placeholder.Ghost.TButton', c['field'])
+        for kind in ('success', 'warning', 'error', 'info'):
+            ghost(f'InfoBarClose.{kind}.TButton', c[f'{kind}_bg'], icon=True)
+        set_dark_titlebar(self.root)
+
+    def _apply_saved_geometry(self):
+        """Applique la geometrie sauvegardee (taille en px logiques 96 dpi -> px ecran)."""
+        px = self.px
+        min_w, min_h = 720, 560
+        m = re.match(r'^\s*(\d+)x(\d+)((?:[+-]-?\d+){2})?\s*$', self.window_geometry or '')
+        if m:
+            w, h, pos = int(m.group(1)), int(m.group(2)), m.group(3) or ''
+        else:
+            w, h, pos = 900, 720, ''
+        w, h = max(w, min_w), max(h, min_h)
+        self.root.minsize(px(min_w), px(min_h))
+        self.root.geometry(f"{px(w)}x{px(h)}{pos}")
+
+    def _logical_geometry(self):
+        """Geometrie courante convertie en px logiques (independante de l'echelle d'affichage)."""
+        geo = self.root.geometry()
+        m = re.match(r'^(\d+)x(\d+)(.*)$', geo)
+        scale = getattr(self, 'ui_scale', 1.0) or 1.0
+        if not m:
+            return geo
+        return f"{round(int(m.group(1)) / scale)}x{round(int(m.group(2)) / scale)}{m.group(3)}"
+
+    def create_widgets(self):
+        """Crée tous les widgets de l'interface"""
+        px = self.px
+        # Barre d'etat puis tiroir du journal : packes AVANT le contenu extensible
+        self.create_status_bar()
+        self.create_log_drawer()
+
+        main_frame = ttk.Frame(self.root, padding=(px(16), px(12), px(16), px(12)))
+        main_frame.pack(fill=tk.BOTH, expand=True)
+        self.main_frame = main_frame
+
+        # En-tete : titre + bouton "Mise a jour disponible" (cache par defaut)
+        header_frame = ttk.Frame(main_frame)
+        header_frame.pack(fill=tk.X, pady=(0, px(12)))
+        ttk.Label(header_frame, text="Android Mirror", style='Title.TLabel').pack(side=tk.LEFT)
+        version_frame = ttk.Frame(header_frame)
+        version_frame.pack(side=tk.RIGHT)
+        self.update_indicator = ttk.Button(version_frame, text="Mise à jour disponible",
+                                           style='Accent.TButton', command=self.check_update)
+
+        # Bandeau d'alerte (InfoBar) : 0 ou 1, le plus prioritaire
+        self.infobar_host = ttk.Frame(main_frame)
+        self.infobar_host.pack(fill=tk.X)
+
+        # Notebook (onglets)
+        self.notebook = ttk.Notebook(main_frame)
+        self.notebook.pack(fill=tk.BOTH, expand=True)
+
+        # Onglet Ecran (en premier)
+        self.tab_embed = ttk.Frame(self.notebook, padding=px(16))
+        self.notebook.add(self.tab_embed, text="Écran")
+        self.create_embed_tab()
+
+        # Onglet Configuration
+        self.tab_main = ttk.Frame(self.notebook)
+        self.notebook.add(self.tab_main, text="Configuration")
+        self.create_main_tab()
+
+        # Onglet Diagnostic (inclut Mise a jour)
+        self.tab_diagnostic = ttk.Frame(self.notebook)
+        self.notebook.add(self.tab_diagnostic, text="Diagnostic")
+        self.create_diagnostic_tab()
+
+        # Onglet Aide
+        self.tab_help = ttk.Frame(self.notebook)
+        self.notebook.add(self.tab_help, text="Aide")
+        self.create_help_tab()
+
+        self._sync_ui()
+        self.root.after(1000, self._ui_tick)
+
+    # --- Barre d'etat et journal ---
+
+    def create_status_bar(self):
+        px = self.px
+        bar = ttk.Frame(self.root, style='StatusBar.TFrame', padding=(px(16), px(4)))
+        bar.pack(side=tk.BOTTOM, fill=tk.X)
+        self.status_bar = bar
+        self.status_dot = ttk.Label(bar, text="●", style='Status.Muted.TLabel')
+        self.status_dot.pack(side=tk.LEFT, padx=(0, px(6)))
+        self.status_device = ttk.Label(bar, text="Aucun appareil", style='Status.TLabel')
+        self.status_device.pack(side=tk.LEFT, padx=(0, px(16)))
+        self.version_label = ttk.Label(bar, text=f"scrcpy {self.current_version}",
+                                       style='Status.Muted.TLabel')
+        self.version_label.pack(side=tk.LEFT, padx=(0, px(16)))
+        # A droite : indicateur REC (pendant un enregistrement) et bouton Journal
+        self.record_indicator = ttk.Label(bar, text="", style='Rec.TLabel', cursor='hand2')
+        self.record_indicator.pack(side=tk.RIGHT, padx=(px(12), 0))
+        self.record_indicator.bind('<Button-1>', lambda e: self.notebook.select(self.tab_embed))
+        self.log_toggle_btn = ttk.Button(bar, text="Journal", style='Status.Ghost.TButton',
+                                         command=self.toggle_log)
+        self.log_toggle_btn.pack(side=tk.RIGHT)
+        # Dernier message du journal (extensible, compresse en premier)
+        self.status_msg = ttk.Label(bar, text="", style='Status.Muted.TLabel', anchor='w')
+        self.status_msg.pack(side=tk.LEFT, fill=tk.X, expand=True)
+
+    def create_log_drawer(self):
+        """Tiroir du journal (replie par defaut, ouvert par le bouton Journal)."""
+        px = self.px
+        drawer = ttk.Frame(self.root, padding=(px(16), 0, px(16), px(8)))
+        self.log_drawer = drawer
+        ttk.Separator(drawer).pack(fill=tk.X, pady=(0, px(8)))
+        head = ttk.Frame(drawer)
+        head.pack(fill=tk.X, pady=(0, px(6)))
+        ttk.Label(head, text="Journal", style='Section.TLabel').pack(side=tk.LEFT)
+        close_btn = ttk.Button(head, text=ICONS['close'], style='Page.Icon.TButton',
+                               command=self.toggle_log)
+        close_btn.pack(side=tk.RIGHT)
+        Tooltip(close_btn, "Fermer le journal")
+        ttk.Button(head, text="Copier", style='Page.Ghost.TButton',
+                   command=self.copy_log).pack(side=tk.RIGHT, padx=(0, px(4)))
+        ttk.Button(head, text="Effacer", style='Page.Ghost.TButton',
+                   command=self.clear_log).pack(side=tk.RIGHT, padx=(0, px(4)))
+        body = ttk.Frame(drawer)
+        body.pack(fill=tk.BOTH, expand=True)
+        self.status_text = tk.Text(body, height=6, state='disabled', wrap=tk.WORD)
+        scroll = ttk.Scrollbar(body, orient='vertical', command=self.status_text.yview)
+        self.status_text.configure(yscrollcommand=scroll.set)
+        scroll.pack(side=tk.RIGHT, fill=tk.Y)
+        self.status_text.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        style_log_tags(self.status_text, COLORS, self.fonts)
+
+    def toggle_log(self):
+        if self._log_open:
+            self.log_drawer.pack_forget()
+            self._log_open = False
+        else:
+            self.log_drawer.pack(side=tk.BOTTOM, fill=tk.X, before=self.main_frame)
+            self._log_open = True
+            self.status_text.see(tk.END)
+        self.log_errors = 0
+        self.log_toggle_btn.configure(text="Journal")
+
+    def clear_log(self):
+        self.status_text.configure(state='normal')
+        self.status_text.delete('1.0', tk.END)
+        self.status_text.configure(state='disabled')
+        self.status_msg.configure(text="", style='Status.Muted.TLabel')
+
+    def copy_log(self):
+        self.root.clipboard_clear()
+        self.root.clipboard_append(self.status_text.get('1.0', 'end-1c'))
+
+    # --- Etat de l'interface (bandeau, etat vide, barre d'etat) ---
+
+    def _ui_tick(self):
+        try:
+            if not self.root.winfo_exists():
+                return
+            self._sync_ui()
+            self.root.after(1000, self._ui_tick)
+        except tk.TclError:
+            pass
+
+    def _selected_entry(self):
+        """Entree de l'appareil selectionne (ou du premier appareil, meme non pret)."""
+        serial = self.get_selected_serial()
+        for e in self.device_entries:
+            if e['serial'] == serial:
+                return e
+        try:
+            sel = self.devices_listbox.curselection()
+            if sel and sel[0] < len(self.device_entries):
+                return self.device_entries[sel[0]]
+        except Exception:
+            pass
+        return self.device_entries[0] if self.device_entries else None
+
+    @staticmethod
+    def _device_name(entry):
+        return (entry['model'] or entry['serial']) if entry else ''
+
+    @staticmethod
+    def _transport_label(entry):
+        return {'usb': 'USB', 'wifi': 'Wi-Fi', 'emulateur': 'Émulateur'}.get(
+            entry['transport'], entry['transport']) if entry else ''
+
+    def _mirror_state(self):
+        """'attached' | 'starting' | 'stopped' | None"""
+        proc = getattr(self, 'scrcpy_process', None)
+        if proc is None:
+            return None
+        if proc.poll() is None:
+            return 'attached' if getattr(self, 'scrcpy_hwnd', None) else 'starting'
+        return 'stopped'
+
+    def _sync_ui(self):
+        """Met a jour les elements d'etat (appele regulierement et apres chaque changement)."""
+        try:
+            self._sync_status_bar()
+            self._sync_placeholder()
+            self._refresh_infobar()
+            self._sync_diag_state()
+            if hasattr(self, 'embed_stop_btn'):
+                alive = self._mirror_state() in ('attached', 'starting')
+                self.embed_stop_btn.config(state='normal' if alive else 'disabled')
+            if hasattr(self, 'run_diag_btn'):
+                shown = bool(self.install_scrcpy_btn.winfo_manager())
+                style = 'TButton' if shown else 'Accent.TButton'
+                if str(self.run_diag_btn.cget('style')) != style:
+                    self.run_diag_btn.configure(style=style)
+        except tk.TclError:
+            pass
+
+    def _sync_status_bar(self):
+        if not hasattr(self, 'status_device'):
+            return
+        entry = self._selected_entry()
+        if entry is None:
+            dot, text = 'Status.Muted.TLabel', "Aucun appareil"
+        else:
+            text = f"{self._device_name(entry)} · {self._transport_label(entry)}"
+            if entry['state'] == 'device':
+                dot = 'Status.Success.TLabel'
+            else:
+                dot = 'Status.Warning.TLabel'
+                text += " · " + {'unauthorized': "non autorisé", 'offline': "hors ligne"}.get(
+                    entry['state'], entry['state'])
+        self.status_dot.configure(style=dot)
+        self.status_device.configure(text=text)
+        if self.is_scrcpy_installed():
+            self.version_label.configure(text=f"scrcpy {self.current_version}", style='Status.Muted.TLabel')
+        else:
+            self.version_label.configure(text="scrcpy introuvable", style='Status.Error.TLabel')
+
+    def _placeholder_spec(self):
+        """(cle, icone, titre, texte, [(libelle, style, commande)], progression) ou None si masque."""
+        state = self._mirror_state()
+        entry = self._selected_entry()
+        name = self._device_name(entry)
+        launch = ("Lancer dans l’app", 'Accent.TButton', lambda: self.launch_scrcpy(embedded=True))
+        if state == 'attached':
+            return None
+        if state == 'starting':
+            return ('starting', ICONS['sync'], f"Connexion à {name or 'l’appareil'}…", None, [], True)
+        if state == 'stopped':
+            detail = self._last_error_msg or "scrcpy s’est fermé."
+            return ('stopped:' + detail, ICONS['error'], "Le miroir s’est arrêté", detail,
+                    [("Relancer", 'Accent.TButton', lambda: self.launch_scrcpy(embedded=True)),
+                     ("Voir le diagnostic", 'Placeholder.Ghost.TButton',
+                      lambda: self.notebook.select(self.tab_diagnostic))], False)
+        if not self.is_scrcpy_installed():
+            return ('noscrcpy', ICONS['update'], "scrcpy n’est pas installé",
+                    "Android Mirror a besoin de scrcpy pour afficher l’écran du téléphone.",
+                    [("Installer scrcpy", 'Accent.TButton', self.install_scrcpy_from_banner)], False)
+        if entry and entry['state'] == 'device':
+            return ('ready:' + name, ICONS['phone'], f"{name} est prêt",
+                    "Affichez l’écran du téléphone ici ou dans une fenêtre séparée.",
+                    [launch, ("Fenêtre séparée", 'Placeholder.Ghost.TButton',
+                              lambda: self.launch_scrcpy(embedded=False))], False)
+        if entry and entry['state'] == 'unauthorized':
+            return ('unauth', ICONS['lock'], "Autorisation requise",
+                    "Déverrouillez le téléphone et acceptez « Autoriser le débogage USB ».",
+                    [("Réessayer", 'TButton', self.refresh_devices)], False)
+        if entry and entry['state'] == 'offline':
+            return ('offline', ICONS['warning'], "Le téléphone est hors ligne",
+                    "Débranchez et rebranchez le câble, puis redémarrez ADB si besoin.",
+                    [("Redémarrer ADB", 'TButton', self.restart_adb)], False)
+        return ('nodevice', ICONS['phone'], "Aucun téléphone détecté",
+                "Branchez le téléphone en USB et activez le débogage USB, ou connectez-le en Wi-Fi.",
+                [("Actualiser", 'TButton', self.refresh_devices),
+                 ("Connexion Wi-Fi…", 'Placeholder.Ghost.TButton', self.show_wifi_dialog)], False)
+
+    def _sync_placeholder(self):
+        if not hasattr(self, 'placeholder'):
+            return
+        spec = self._placeholder_spec()
+        compact = self.embed_frame.winfo_height() < self.px(280)
+        key = (spec[0], compact) if spec else None
+        if key == self._placeholder_key:
+            return
+        self._placeholder_key = key
+        for child in self.placeholder.winfo_children():
+            child.destroy()
+        if spec is None:
+            self.placeholder.place_forget()
+            return
+        px = self.px
+        _key, icon, title, text, buttons, progress = spec
+        if not compact:
+            ttk.Label(self.placeholder, text=icon, style='PlaceholderIcon.TLabel').pack(pady=(0, px(12)))
+        ttk.Label(self.placeholder, text=title, style='Placeholder.TLabel',
+                  justify='center').pack()
+        if text:
+            ttk.Label(self.placeholder, text=text, style='Placeholder.Muted.TLabel',
+                      wraplength=px(420), justify='center').pack(pady=(px(4), 0))
+        if progress:
+            bar = ttk.Progressbar(self.placeholder, mode='indeterminate', length=px(200))
+            bar.pack(pady=(px(16), 0))
+            bar.start(15)
+        if buttons:
+            row = ttk.Frame(self.placeholder, style='Placeholder.TFrame')
+            row.pack(pady=(px(12) if compact else px(16), 0))
+            for i, (label, style, cmd) in enumerate(buttons):
+                ttk.Button(row, text=label, style=style, command=cmd).pack(
+                    side=tk.LEFT, padx=(px(8) if i else 0, 0))
+        self.placeholder.place(relx=0.5, rely=0.5, anchor='center')
+
+    def _infobar_spec(self):
+        """(type, message, action, commande, fermable, style_action) ou None."""
+        if not self.is_scrcpy_installed():
+            return ('error', "scrcpy n’est pas installé.", "Installer scrcpy",
+                    self.install_scrcpy_from_banner, False, 'TButton')
+        if self._adb_ok is False:
+            return ('error', "ADB ne répond pas.", "Redémarrer ADB", self.restart_adb, False, 'TButton')
+        unauth = [e for e in self.device_entries if e['state'] == 'unauthorized']
+        if unauth:
+            return ('warning',
+                    f"Autorisez le débogage USB sur le téléphone ({self._device_name(unauth[0])}).",
+                    "Réessayer", self.refresh_devices, False, 'TButton')
+        if any(e['state'] == 'offline' for e in self.device_entries):
+            return ('warning', "Le téléphone est hors ligne. Débranchez et rebranchez le câble.",
+                    "Redémarrer ADB", self.restart_adb, False, 'TButton')
+        if self._detected_error == 'no devices':
+            return ('error', "scrcpy ne trouve aucun téléphone. Rebranchez le câble ou redémarrez ADB.",
+                    "Redémarrer ADB", self._restart_adb_from_banner, True, 'TButton')
+        if self._detected_error in self.error_solutions:
+            desc = self.error_solutions[self._detected_error]['description']
+            last = getattr(self, '_last_error_line', None)
+            if self._detected_error == 'error' and last:
+                desc = last.replace('scrcpy: ', '')[:110]  # le vrai message plutot que "Erreur generique"
+            return ('error', f"Erreur détectée : {desc}", "Voir la solution",
+                    self._show_detected_error, True, 'TButton')
+        if self.is_recording() and self._mirror_state() != 'attached':
+            name = os.path.basename(self.record_file or '')
+            return ('info', f"Enregistrement en cours ({name}).", "Arrêter",
+                    self.stop_recording, False, 'Danger.TButton')
+        return None
+
+    def _refresh_infobar(self):
+        if not hasattr(self, 'infobar_host'):
+            return
+        spec = self._infobar_spec()
+        key = spec[:3] if spec else None
+        if key == self._infobar_key:
+            return
+        self._infobar_key = key
+        for child in self.infobar_host.winfo_children():
+            child.destroy()
+        if not spec:
+            # Un cadre vide garde sa derniere taille : forcer sa hauteur a ~0
+            self.infobar_host.configure(height=1)
+            return
+        px = self.px
+        kind, message, action, command, dismissible, action_style = spec
+        bar = ttk.Frame(self.infobar_host, style=f'InfoBar.{kind}.TFrame', padding=(px(12), px(6)))
+        bar.pack(fill=tk.X, pady=(0, px(12)))
+        icon = {'error': ICONS['error'], 'warning': ICONS['warning'],
+                'info': ICONS['info'], 'success': ICONS['ok']}[kind]
+        ttk.Label(bar, text=icon, style=f'InfoBarIcon.{kind}.TLabel').pack(side=tk.LEFT, padx=(0, px(10)))
+        if dismissible:
+            close = ttk.Button(bar, text=ICONS['close'], style=f'InfoBarClose.{kind}.TButton',
+                               command=self._dismiss_infobar)
+            close.pack(side=tk.RIGHT, padx=(px(4), 0))
+            Tooltip(close, "Masquer")
+        ttk.Button(bar, text=action, style=action_style, command=command).pack(side=tk.RIGHT)
+        ttk.Label(bar, text=message, style=f'InfoBar.{kind}.TLabel').pack(
+            side=tk.LEFT, fill=tk.X, expand=True, padx=(0, px(12)))
+
+    def _dismiss_infobar(self):
+        self._detected_error = None
+        self._refresh_infobar()
+
+    def _restart_adb_from_banner(self):
+        self._detected_error = None
+        self._refresh_infobar()
+        self.restart_adb()
+
+    def _show_detected_error(self):
+        key = self._detected_error
+        self._detected_error = None
+        self.notebook.select(self.tab_diagnostic)
+        if key:
+            self.show_specific_error(key)
+        self._refresh_infobar()
+
+    def install_scrcpy_from_banner(self):
+        self.notebook.select(self.tab_diagnostic)
+        if str(self.install_scrcpy_btn.cget('state')) != 'disabled':
+            self.install_scrcpy_clicked()
+
+    def _set_state_row(self, key, level, value):
+        dot, label = self.diag_state_rows[key]
+        style = {'success': 'Card.Success.TLabel', 'warning': 'Card.Warning.TLabel',
+                 'error': 'Card.Error.TLabel'}.get(level, 'Card.Muted.TLabel')
+        if str(dot.cget('style')) != style:
+            dot.configure(style=style)
+        if label.cget('text') != value:
+            label.configure(text=value)
+
+    def _sync_diag_state(self):
+        if not getattr(self, 'diag_state_rows', None):
+            return
+        if self.is_scrcpy_installed():
+            self._set_state_row('scrcpy', 'success', f"scrcpy {self.current_version}")
+        else:
+            self._set_state_row('scrcpy', 'error', "Introuvable")
+        if not os.path.exists(os.path.join(self.scrcpy_dir, 'adb.exe')):
+            self._set_state_row('adb', 'error', "Introuvable")
+        elif self._adb_ok is False:
+            self._set_state_row('adb', 'error', "Ne répond pas")
+        elif self._adb_ok:
+            self._set_state_row('adb', 'success', "Opérationnel")
+        else:
+            self._set_state_row('adb', 'muted', "Non vérifié")
+        entry = self._selected_entry()
+        if entry is None:
+            self._set_state_row('device', 'muted', "Aucun")
+        elif entry['state'] == 'device':
+            self._set_state_row('device', 'success',
+                                f"{self._device_name(entry)} ({self._transport_label(entry)})")
+        elif entry['state'] == 'unauthorized':
+            self._set_state_row('device', 'warning', "Non autorisé")
+        else:
+            self._set_state_row('device', 'warning', "Hors ligne" if entry['state'] == 'offline'
+                                else entry['state'])
+        path = self.config['record_path'].get()
+        if path and os.path.isdir(path):
+            self._set_state_row('folder', 'success', "Accessible")
+        else:
+            self._set_state_row('folder', 'warning', "Absent (créé au premier enregistrement)")
+
+    # --- Liste des appareils <-> selecteur de l'onglet Ecran ---
+
+    def _after_devices_changed(self):
+        """Rafraichit le selecteur d'appareil de l'onglet Ecran et l'etat de l'interface."""
+        if hasattr(self, 'devices_empty_label'):
+            if self.devices_listbox.size():
+                self.devices_empty_label.place_forget()
+            else:
+                self.devices_empty_label.place(relx=0.5, rely=0.5, anchor='center')
+        if hasattr(self, 'device_combo'):
+            ready = [e for e in self.device_entries if e['state'] == 'device']
+            self._device_combo_map = {
+                f"{self._device_name(e)} · {self._transport_label(e)}": e['serial'] for e in ready}
+            labels = list(self._device_combo_map)
+            self.device_combo.configure(values=labels)
+            serial = self.get_selected_serial()
+            current = next((lbl for lbl, s in self._device_combo_map.items() if s == serial), None)
+            self.device_combo.set(current or "Aucun appareil prêt")
+            if len(labels) > 1:
+                if not self.device_row.winfo_manager():
+                    self.device_row.pack(fill=tk.X, pady=(0, self.px(12)), before=self.embed_frame)
+            elif self.device_row.winfo_manager():
+                self.device_row.pack_forget()
+        self._sync_ui()
+
+    def _on_device_combo(self, _event=None):
+        serial = self._device_combo_map.get(self.device_combo.get())
+        for i, e in enumerate(self.device_entries):
+            if e['serial'] == serial and i < self.devices_listbox.size():
+                self.devices_listbox.selection_clear(0, tk.END)
+                self.devices_listbox.selection_set(i)
+                self.devices_listbox.see(i)
+                break
+        self.device_combo.selection_clear()
+        self._sync_ui()
+
+    def _toggle_recording(self):
+        if self.is_recording():
+            self.stop_recording()
+        else:
+            self.start_recording(self.record_format.get().lower())
+
+    @staticmethod
+    def _short_path(path, limit=44):
+        """Tronque un chemin au milieu : 'C:\\Users\\…\\scrcpy'."""
+        path = str(path or '')
+        if len(path) <= limit:
+            return path
+        head = 18
+        return path[:head] + '…' + path[-(limit - head - 1):]
+
+    def load_window_geometry(self):
+        """Charge la geometrie de la fenetre depuis le fichier de config"""
+        self.migrate_old_config()
+        geometry = cfgfile.read_window_geometry(self.config_file)
+        if geometry is not None:
+            self.window_geometry = geometry
+    
+    def save_window_geometry(self):
+        """Sauvegarde la geometrie de la fenetre"""
+        try:
+            cfgfile.write_window_geometry(self.config_file, self._logical_geometry())
+        except Exception:
+            pass
+    
+    def on_closing(self):
+        """Gestion de la fermeture de la fenetre"""
+        if self.is_recording():
+            if messagebox.askyesno("Enregistrement en cours",
+                                   "Un enregistrement est en cours.\n\n"
+                                   "L’arrêter proprement (fichier finalisé) avant de quitter ?\n"
+                                   "Non : il continue après la fermeture de l’application."):
+                proc, self.record_process = self.record_process, None
+                self._graceful_stop(proc)
+        if self._autosave_job:
+            try:
+                self.root.after_cancel(self._autosave_job)
+            except Exception:
+                pass
+            self._autosave_job = None
+        self.save_config(quiet=True)
+        self.save_window_geometry()
+        # Ne pas laisser un scrcpy orphelin (ecran du telephone reste eteint)
+        self.stop_embedded_scrcpy(quiet=True)
+        self.root.destroy()
+
+    def log(self, message, level='info'):
+        """Ajoute un message au journal (tiroir) et a la barre d'etat"""
+        timestamp = datetime.now().strftime("%H:%M:%S")
+        self.status_text.configure(state='normal')
+        self.status_text.insert(tk.END, f"{timestamp}  ", 'time')
+        self.status_text.insert(tk.END, f"{message}\n", level)
+        self.status_text.see(tk.END)
+        self.status_text.configure(state='disabled')
+
+        # Dernier message dans la barre d'etat (tronque), couleur selon le niveau
+        first = str(message).splitlines()[0] if message else ''
+        short = first if len(first) <= 90 else first[:89] + '…'
+        style = {'error': 'Status.Error.TLabel', 'warning': 'Status.Warning.TLabel',
+                 'success': 'Status.Success.TLabel'}.get(level, 'Status.Muted.TLabel')
+        self.status_msg.configure(text=short, style=style)
+        if level == 'error':
+            self._last_error_msg = short
+            if not self._log_open:
+                self.log_errors += 1
+                self.log_toggle_btn.configure(text=f"Journal ({self.log_errors})")
+
+        # Analyser le message pour détecter les erreurs
+        self.analyze_for_errors(message)
+
+    def migrate_old_config(self):
+        """Migre l'ancien format de config vers le nouveau format INI"""
+        cfgfile.migrate_old_config(self.config_file)
+
+    def _allowed_values(self, key):
+        choices = {'video_source': self.VIDEO_SOURCES, 'camera_facing': self.CAMERA_FACINGS,
+                   'audio_source': self.AUDIO_SOURCES, 'keyboard': self.INPUT_MODES,
+                   'mouse': self.INPUT_MODES, 'shortcut_mod': self.SHORTCUT_MODS}.get(key)
+        return [v for v, _ in choices] if choices else None
+
+    def load_config(self):
+        """Charge la configuration"""
+        self.migrate_old_config()
+        values = cfgfile.read_settings(self.config_file, self.scrcpy_dir, self._allowed_values)
+        for key, value in values.items():
+            if key == 'last_ip':
+                self.config['ip_address'].set(value)
+            elif key == 'recent_ips':
+                self.recent_ips = value
+            else:
+                self.config[key].set(value)
+        self._config_loaded = True
+
+    def save_config(self, quiet=False):
+        """Sauvegarde la configuration (quiet=True : sauvegarde automatique, sans log de succes)"""
+        try:
+            settings = {key: self.config[key].get()
+                        for key in self.BOOL_SETTINGS + self.STR_SETTINGS}
+            cfgfile.write_settings(self.config_file, settings,
+                                   record_path=self.config['record_path'].get(),
+                                   last_ip=self.config['ip_address'].get(),
+                                   recent_ips=self.recent_ips)
+            if not quiet:
+                self.log("Configuration enregistrée", 'success')
+        except Exception as e:
+            self.log(f"Erreur d’enregistrement de la configuration : {e}", 'error')
+
+    def setup_autosave(self):
+        """Sauvegarde automatique (differee) a chaque modification d'un reglage"""
+        for var in self.config.values():
+            var.trace_add('write', lambda *a: self._schedule_autosave())
+
+    def _schedule_autosave(self):
+        if not self._config_loaded:
+            return
+        if self._autosave_job:
+            try:
+                self.root.after_cancel(self._autosave_job)
+            except Exception:
+                pass
+        self._autosave_job = self.root.after(800, self._autosave)
+
+    def _autosave(self):
+        self._autosave_job = None
+        self.save_config(quiet=True)
+
+    def setup_shortcuts(self):
+        """Raccourcis de l'application (fenetre principale uniquement)"""
+        self.root.bind('<F5>', lambda e: self.refresh_devices())
+        for seq in ('<Control-l>', '<Control-L>'):
+            self.root.bind(seq, lambda e: (self.launch_scrcpy(embedded=False), 'break')[1])
+        for seq in ('<Control-e>', '<Control-E>'):
+            self.root.bind(seq, lambda e: (self.launch_scrcpy(embedded=True), 'break')[1])
+
+    def show_help(self):
+        """Ouvre l'aide"""
+        help_file = os.path.join(self.scrcpy_dir, "AIDE.html")
+        if os.path.exists(help_file):
+            os.startfile(help_file)
+        else:
+            messagebox.showinfo("Aide", "Fichier d’aide introuvable.")

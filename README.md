@@ -46,10 +46,17 @@ Dans la fenêtre scrcpy, la touche de raccourci (MOD) est **Alt gauche** par dé
 
 ## Lancer depuis les sources / construire l'exe
 
-Prérequis : Python 3.10+ (Tkinter inclus), Windows 10/11.
+Prérequis : Python 3.10+ (Tkinter inclus), Windows 10/11. Aucune dépendance d'exécution.
 
 ```powershell
-python src\scrcpy_gui_python.pyw
+python src\AndroidMirror.pyw
+```
+
+Tests (pytest) :
+
+```powershell
+python -m pip install -r requirements-dev.txt
+python -m pytest -q
 ```
 
 Construire l'exécutable portable (PyInstaller) :
@@ -58,17 +65,33 @@ Construire l'exécutable portable (PyInstaller) :
 src\CREER_EXE_PORTABLE.bat
 ```
 
+À chaque tag `v*` poussé sur GitHub, le workflow *Release* lance les tests, construit `Android Mirror.exe` et l'ajoute à la release du tag.
+
 ## Structure
 
 ```
-src/scrcpy_gui_python.pyw   application
-src/CREER_EXE_PORTABLE.bat  build de l'exe (PyInstaller)
-icon.ico, icon_512.png      icône (exe, fenêtre, barre des tâches)
-AIDE.html                   aide détaillée
-docs/                       captures du README
+src/AndroidMirror.pyw          point d'entrée (sources et exe)
+src/android_mirror/            package de l'application
+  main.py                      main() : DPI, icône, journal de plantage, boucle Tk
+  app.py                       classe ScrcpyGUI (fenêtre, état, configuration)
+  ui_tabs.py, ui_devices.py,   parties de l'interface (mixins de ScrcpyGUI) :
+  ui_mirror.py, ui_updates.py,   onglets, appareils/Wi-Fi, lancement/enregistrement,
+  ui_diagnostic.py, embed.py     mise à jour, diagnostic, intégration Win32
+  theme.py                     thème Fluent sombre, DPI, icônes, infobulles
+  paths.py                     dossier de l'app, données, ressources embarquées
+  config.py                    lecture/écriture/migration de config.ini
+  adb.py, scrcpy_cmd.py        commandes adb et scrcpy (fonctions pures)
+  updater.py, process.py       mise à jour de scrcpy, lancement/arrêt propre
+  diagnostics.py               erreurs connues et solutions
+src/CREER_EXE_PORTABLE.bat     build de l'exe (PyInstaller)
+tests/                         tests pytest
+.github/workflows/             CI (tests) et release (exe sur les tags v*)
+icon.ico, icon_512.png         icône (exe, fenêtre, barre des tâches)
+AIDE.html                      aide détaillée
+docs/                          captures du README
 ```
 
-Les données (`AndroidMirror_data/` : configuration, scrcpy, enregistrements) sont créées à côté de l'exe et ne sont pas versionnées.
+Les données (`AndroidMirror_data/` : configuration, scrcpy, enregistrements) sont créées à côté de l'exe (ou à la racine du dépôt depuis les sources) et ne sont pas versionnées.
 
 ## Crédits
 

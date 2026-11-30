@@ -1,0 +1,100 @@
+Options (extrait de scrcpy 3.3.4 --help) :
+
+    --always-on-top
+    --angle=degrees
+    --audio-bit-rate=value
+    --audio-buffer=ms
+    --audio-codec=name
+    --audio-codec-options=key[:type]=value[,...]
+    --audio-dup
+    --audio-encoder=name
+    --audio-source=source
+    --audio-output-buffer=ms
+    -b, --video-bit-rate=value
+    --camera-ar=ar
+    --camera-facing=facing
+    --camera-fps=value
+    --camera-high-speed
+    --camera-id=id
+    --camera-size=<width>x<height>
+    --capture-orientation=value
+    --crop=width:height:x:y
+    -d, --select-usb
+    --disable-screensaver
+    --display-id=id
+    --display-ime-policy=value
+    --display-orientation=value
+    -e, --select-tcpip
+    -f, --fullscreen
+    --force-adb-forward
+    --gamepad=mode
+    -h, --help
+    --keyboard=mode
+    --kill-adb-on-close
+    --legacy-paste
+    --list-apps
+    --list-cameras
+    --list-camera-sizes
+    --list-displays
+    --list-encoders
+    -m, --max-size=value
+    --max-fps=value
+    --mouse=mode
+    --mouse-bind=xxxx[:xxxx]
+    -n, --no-control
+    -N, --no-playback
+    --new-display[=[<width>x<height>][/<dpi>]]
+    --no-audio
+    --no-audio-playback
+    --no-cleanup
+    --no-clipboard-autosync
+    --no-downsize-on-error
+    --no-key-repeat
+    --no-mipmaps
+    --no-mouse-hover
+    --no-power-on
+    --no-vd-destroy-content
+    --no-vd-system-decorations
+    --no-video
+    --no-video-playback
+    --no-window
+    --orientation=value
+    --otg
+    -p, --port=port[:port]
+    --pause-on-exit[=mode]
+    --power-off-on-close
+    --prefer-text
+    --print-fps
+    --push-target=path
+    -r, --record=file.mp4
+    --raw-key-events
+    --record-format=format
+    --record-orientation=value
+    --render-driver=name
+    --require-audio
+    -s, --serial=serial
+    -S, --turn-screen-off
+    --screen-off-timeout=seconds
+    --shortcut-mod=key[+...][,...]
+    --start-app=name
+    -t, --show-touches
+    --tcpip[=[+]ip[:port]]
+    --time-limit=seconds
+    --tunnel-host=ip
+    --tunnel-port=port
+    -v, --version
+    -V, --verbosity=value
+    --v4l2-sink=/dev/videoN
+    --v4l2-buffer=ms
+    --video-buffer=ms
+    --video-codec=name
+    --video-codec-options=key[:type]=value[,...]
+    --video-encoder=name
+    --video-source=source
+    -w, --stay-awake
+    --window-borderless
+    --window-title=text
+    --window-x=value
+    --window-y=value
+    --window-width=value
+    --window-height=value

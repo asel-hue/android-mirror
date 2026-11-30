@@ -45,7 +45,7 @@ echo  [3/4] Creation de l'executable...
 echo         Cela peut prendre quelques minutes...
 echo.
 
-python -m PyInstaller --noconfirm --onefile --windowed --name "Android Mirror" --icon="..\icon.ico" --add-data "..\icon.ico;." --add-data "..\icon_512.png;." scrcpy_gui_python.pyw
+python -m PyInstaller --noconfirm --onefile --windowed --name "Android Mirror" --icon="..\icon.ico" --add-data "..\icon.ico;." --add-data "..\icon_512.png;." --paths . AndroidMirror.pyw
 
 if not exist "dist\Android Mirror.exe" (
     echo.
