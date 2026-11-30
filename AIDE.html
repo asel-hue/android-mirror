@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SCRCPY - Documentation complète</title>
+    <style>
+        :root {
+            --primary: #4CAF50;
+            --primary-dark: #388E3C;
+            --secondary: #2196F3;
+            --bg-dark: #1a1a2e;
+            --bg-card: #16213e;
+            --text: #eee;
+            --text-muted: #aaa;
+            --border: #0f3460;
+        }
+        
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: var(--bg-dark);
+            color: var(--text);
+            line-height: 1.6;
+        }
+        
+        header {
+            background: linear-gradient(135deg, var(--bg-card), var(--border));
+            padding: 2rem;
+            text-align: center;
+            border-bottom: 3px solid var(--primary);
+        }
+        
+        header h1 {
+            color: var(--primary);
+            font-size: 2.5rem;
+            margin-bottom: 0.5rem;
+        }
+        
+        header p {
+            color: var(--text-muted);
+            font-size: 1.1rem;
+        }
+        
+        nav {
+            background: var(--bg-card);
+            padding: 1rem;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            border-bottom: 1px solid var(--border);
+        }
+        
+        nav ul {
+            display: flex;
+            justify-content: center;
+            flex-wrap: wrap;
+            gap: 1rem;
+            list-style: none;
+        }
+        
+        nav a {
+            color: var(--text);
+            text-decoration: none;
+            padding: 0.5rem 1rem;
+            border-radius: 5px;
+            transition: all 0.3s;
+        }
+        
+        nav a:hover {
+            background: var(--primary);
+            color: white;
+        }
+        
+        main {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 2rem;
+        }
+        
+        section {
+            background: var(--bg-card);
+            border-radius: 10px;
+            padding: 2rem;
+            margin-bottom: 2rem;
+            border: 1px solid var(--border);
+        }
+        
+        h2 {
+            color: var(--primary);
+            margin-bottom: 1.5rem;
+            padding-bottom: 0.5rem;
+            border-bottom: 2px solid var(--border);
+        }
+        
+        h3 {
+            color: var(--secondary);
+            margin: 1.5rem 0 1rem;
+        }
+        
+        .steps {
+            counter-reset: step;
+        }
+        
+        .step {
+            position: relative;
+            padding-left: 3rem;
+            margin-bottom: 1.5rem;
+        }
+        
+        .step::before {
+            counter-increment: step;
+            content: counter(step);
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 2rem;
+            height: 2rem;
+            background: var(--primary);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+        }
+        
+        .code-block {
+            background: #0d1117;
+            border: 1px solid var(--border);
+            border-radius: 5px;
+            padding: 1rem;
+            margin: 1rem 0;
+            font-family: 'Consolas', 'Monaco', monospace;
+            overflow-x: auto;
+        }
+        
+        .code-block code {
+            color: #79c0ff;
+        }
+        
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 1rem 0;
+        }
+        
+        th, td {
+            padding: 0.75rem;
+            text-align: left;
+            border: 1px solid var(--border);
+        }
+        
+        th {
+            background: var(--border);
+            color: var(--primary);
+        }
+        
+        tr:nth-child(even) {
+            background: rgba(255,255,255,0.02);
+        }
+        
+        .warning {
+            background: rgba(255, 193, 7, 0.1);
+            border-left: 4px solid #ffc107;
+            padding: 1rem;
+            margin: 1rem 0;
+            border-radius: 0 5px 5px 0;
+        }
+        
+        .tip {
+            background: rgba(76, 175, 80, 0.1);
+            border-left: 4px solid var(--primary);
+            padding: 1rem;
+            margin: 1rem 0;
+            border-radius: 0 5px 5px 0;
+        }
+        
+        .error {
+            background: rgba(244, 67, 54, 0.1);
+            border-left: 4px solid #f44336;
+            padding: 1rem;
+            margin: 1rem 0;
+            border-radius: 0 5px 5px 0;
+        }
+        
+        .card-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 1rem;
+            margin: 1rem 0;
+        }
+        
+        .card {
+            background: var(--bg-dark);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 1.5rem;
+            transition: transform 0.3s, border-color 0.3s;
+        }
+        
+        .card:hover {
+            transform: translateY(-5px);
+            border-color: var(--primary);
+        }
+        
+        .card h4 {
+            color: var(--primary);
+            margin-bottom: 0.5rem;
+        }
+        
+        .kbd {
+            background: var(--bg-dark);
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            padding: 0.2rem 0.5rem;
+            font-family: monospace;
+            font-size: 0.9rem;
+        }
+        
+        footer {
+            text-align: center;
+            padding: 2rem;
+            background: var(--bg-card);
+            border-top: 1px solid var(--border);
+            color: var(--text-muted);
+        }
+        
+        footer a {
+            color: var(--primary);
+        }
+        
+        @media (max-width: 768px) {
+            header h1 {
+                font-size: 1.8rem;
+            }
+            
+            nav ul {
+                flex-direction: column;
+                align-items: center;
+            }
+            
+            main {
+                padding: 1rem;
+            }
+            
+            section {
+                padding: 1rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>📱 SCRCPY v3.3.1</h1>
+        <p>Affichez et contrôlez votre Android depuis Windows</p>
+    </header>
+    
+    <nav>
+        <ul>
+            <li><a href="#demarrage">Démarrage</a></li>
+            <li><a href="#usb">Connexion USB</a></li>
+            <li><a href="#wifi">Connexion Wi-Fi</a></li>
+            <li><a href="#raccourcis">Raccourcis</a></li>
+            <li><a href="#options">Options</a></li>
+            <li><a href="#depannage">Dépannage</a></li>
+            <li><a href="#gui">Interfaces</a></li>
+        </ul>
+    </nav>
+    
+    <main>
+        <section id="demarrage">
+            <h2>🚀 Démarrage rapide</h2>
+            
+            <h3>Prérequis sur le téléphone</h3>
+            <div class="steps">
+                <div class="step">
+                    <strong>Activer le mode développeur</strong><br>
+                    Allez dans <em>Paramètres → À propos du téléphone</em> et tapez 7 fois sur <em>Numéro de build</em>
+                </div>
+                <div class="step">
+                    <strong>Activer le débogage USB</strong><br>
+                    Allez dans <em>Paramètres → Options pour les développeurs</em> et activez <em>Débogage USB</em>
+                </div>
+                <div class="step">
+                    <strong>Connecter et autoriser</strong><br>
+                    Branchez le téléphone en USB et acceptez la popup "Autoriser le débogage USB"
+                </div>
+            </div>
+            
+            <div class="tip">
+                <strong>💡 Astuce :</strong> Cochez "Toujours autoriser depuis cet ordinateur" pour ne plus avoir à confirmer.
+            </div>
+        </section>
+        
+        <section id="usb">
+            <h2>🔌 Connexion USB</h2>
+            
+            <p>La connexion USB est la plus simple et offre les meilleures performances.</p>
+            
+            <h3>Méthodes de lancement</h3>
+            <div class="card-grid">
+                <div class="card">
+                    <h4>Menu interactif</h4>
+                    <p>Double-cliquez sur <code>menu.bat</code> et choisissez l'option 1</p>
+                </div>
+                <div class="card">
+                    <h4>Lancement rapide</h4>
+                    <p>Double-cliquez sur <code>launch_scrcpy.bat</code></p>
+                </div>
+                <div class="card">
+                    <h4>Ligne de commande</h4>
+                    <p>Exécutez <code>scrcpy.exe</code> directement</p>
+                </div>
+            </div>
+            
+            <h3>Commandes utiles</h3>
+            <div class="code-block">
+                <code># Lancement simple<br>
+scrcpy<br><br>
+# Avec écran téléphone éteint et toujours éveillé<br>
+scrcpy --turn-screen-off --stay-awake<br><br>
+# En plein écran<br>
+scrcpy --fullscreen<br><br>
+# Avec enregistrement<br>
+scrcpy --record=video.mp4</code>
+            </div>
+        </section>
+        
+        <section id="wifi">
+            <h2>📶 Connexion Wi-Fi</h2>
+            
+            <p>Contrôlez votre téléphone sans fil ! Nécessite une première connexion USB.</p>
+            
+            <h3>Configuration initiale</h3>
+            <div class="steps">
+                <div class="step">
+                    <strong>Connecter en USB</strong><br>
+                    Le téléphone doit d'abord être connecté en USB
+                </div>
+                <div class="step">
+                    <strong>Activer le mode TCP/IP</strong><br>
+                    <div class="code-block"><code>adb tcpip 5555</code></div>
+                </div>
+                <div class="step">
+                    <strong>Noter l'adresse IP du téléphone</strong><br>
+                    Allez dans <em>Paramètres → Wi-Fi → Détails de la connexion</em><br>
+                    Ou exécutez : <div class="code-block"><code>adb shell ip route | findstr wlan0</code></div>
+                </div>
+                <div class="step">
+                    <strong>Débrancher le câble USB</strong><br>
+                    Vous pouvez maintenant débrancher le téléphone
+                </div>
+                <div class="step">
+                    <strong>Se connecter en Wi-Fi</strong><br>
+                    <div class="code-block"><code>adb connect 192.168.1.XX:5555<br>scrcpy</code></div>
+                </div>
+            </div>
+            
+            <div class="warning">
+                <strong>⚠️ Important :</strong> Le PC et le téléphone doivent être sur le même réseau Wi-Fi.
+            </div>
+            
+            <div class="tip">
+                <strong>💡 Astuce :</strong> Utilisez le menu interactif (option 2) qui automatise toutes ces étapes !
+            </div>
+        </section>
+        
+        <section id="raccourcis">
+            <h2>⌨️ Raccourcis clavier</h2>
+            
+            <p>Ces raccourcis fonctionnent quand la fenêtre scrcpy est active :</p>
+            
+            <h3>Navigation</h3>
+            <table>
+                <tr>
+                    <th>Raccourci</th>
+                    <th>Action</th>
+                </tr>
+                <tr>
+                    <td><span class="kbd">Ctrl</span> + <span class="kbd">H</span> ou Clic molette</td>
+                    <td>Bouton Home</td>
+                </tr>
+                <tr>
+                    <td><span class="kbd">Ctrl</span> + <span class="kbd">B</span> ou Clic droit</td>
+                    <td>Bouton Retour</td>
+                </tr>
+                <tr>
+                    <td><span class="kbd">Ctrl</span> + <span class="kbd">S</span></td>
+                    <td>Applications récentes</td>
+                </tr>
+                <tr>
+                    <td><span class="kbd">Ctrl</span> + <span class="kbd">M</span></td>
+                    <td>Menu</td>
+                </tr>
+            </table>
+            
+            <h3>Affichage</h3>
+            <table>
+                <tr>
+                    <th>Raccourci</th>
+                    <th>Action</th>
+                </tr>
+                <tr>
+                    <td><span class="kbd">Ctrl</span> + <span class="kbd">F</span></td>
+                    <td>Plein écran / Fenêtré</td>
+                </tr>
+                <tr>
+                    <td><span class="kbd">Ctrl</span> + <span class="kbd">G</span></td>
+                    <td>Redimensionner 1:1</td>
+                </tr>
+                <tr>
+                    <td><span class="kbd">Ctrl</span> + <span class="kbd">X</span></td>
+                    <td>Ajuster sans bordures</td>
+                </tr>
+                <tr>
+                    <td><span class="kbd">Ctrl</span> + <span class="kbd">R</span></td>
+                    <td>Rotation de l'écran</td>
+                </tr>
+            </table>
+            
+            <h3>Contrôle du téléphone</h3>
+            <table>
+                <tr>
+                    <th>Raccourci</th>
+                    <th>Action</th>
+                </tr>
+                <tr>
+                    <td><span class="kbd">Ctrl</span> + <span class="kbd">P</span></td>
+                    <td>Bouton Power</td>
+                </tr>
+                <tr>
+                    <td><span class="kbd">Ctrl</span> + <span class="kbd">O</span></td>
+                    <td>Éteindre l'écran du téléphone</td>
+                </tr>
+                <tr>
+                    <td><span class="kbd">Ctrl</span> + <span class="kbd">Shift</span> + <span class="kbd">O</span></td>
+                    <td>Allumer l'écran du téléphone</td>
+                </tr>
+                <tr>
+                    <td><span class="kbd">Ctrl</span> + <span class="kbd">↑</span>/<span class="kbd">↓</span></td>
+                    <td>Volume +/-</td>
+                </tr>
+                <tr>
+                    <td><span class="kbd">Ctrl</span> + <span class="kbd">N</span></td>
+                    <td>Ouvrir les notifications</td>
+                </tr>
+                <tr>
+                    <td><span class="kbd">Ctrl</span> + <span class="kbd">Shift</span> + <span class="kbd">N</span></td>
+                    <td>Paramètres rapides</td>
+                </tr>
+            </table>
+            
+            <h3>Presse-papiers</h3>
+            <table>
+                <tr>
+                    <th>Raccourci</th>
+                    <th>Action</th>
+                </tr>
+                <tr>
+                    <td><span class="kbd">Ctrl</span> + <span class="kbd">C</span></td>
+                    <td>Copier du téléphone vers PC</td>
+                </tr>
+                <tr>
+                    <td><span class="kbd">Ctrl</span> + <span class="kbd">V</span></td>
+                    <td>Coller du PC vers téléphone</td>
+                </tr>
+                <tr>
+                    <td><span class="kbd">Ctrl</span> + <span class="kbd">Shift</span> + <span class="kbd">V</span></td>
+                    <td>Coller en tant que texte brut</td>
+                </tr>
+            </table>
+        </section>
+        
+        <section id="options">
+            <h2>⚙️ Options de ligne de commande</h2>
+            
+            <h3>Affichage</h3>
+            <table>
+                <tr>
+                    <th>Option</th>
+                    <th>Description</th>
+                </tr>
+                <tr>
+                    <td><code>--fullscreen</code> ou <code>-f</code></td>
+                    <td>Démarre en plein écran</td>
+                </tr>
+                <tr>
+                    <td><code>--max-size=1024</code> ou <code>-m 1024</code></td>
+                    <td>Limite la résolution (réduit la charge)</td>
+                </tr>
+                <tr>
+                    <td><code>--video-bit-rate=4M</code> ou <code>-b 4M</code></td>
+                    <td>Bitrate vidéo (défaut: 8M)</td>
+                </tr>
+                <tr>
+                    <td><code>--max-fps=30</code></td>
+                    <td>Limite les FPS</td>
+                </tr>
+                <tr>
+                    <td><code>--rotation=1</code></td>
+                    <td>Rotation initiale (0-3, multiples de 90°)</td>
+                </tr>
+            </table>
+            
+            <h3>Comportement</h3>
+            <table>
+                <tr>
+                    <th>Option</th>
+                    <th>Description</th>
+                </tr>
+                <tr>
+                    <td><code>--turn-screen-off</code> ou <code>-S</code></td>
+                    <td>Éteint l'écran du téléphone au démarrage</td>
+                </tr>
+                <tr>
+                    <td><code>--stay-awake</code> ou <code>-w</code></td>
+                    <td>Empêche la mise en veille</td>
+                </tr>
+                <tr>
+                    <td><code>--show-touches</code></td>
+                    <td>Affiche les touches à l'écran</td>
+                </tr>
+                <tr>
+                    <td><code>--no-control</code></td>
+                    <td>Désactive le contrôle (affichage seul)</td>
+                </tr>
+                <tr>
+                    <td><code>--no-audio</code></td>
+                    <td>Désactive le streaming audio</td>
+                </tr>
+            </table>
+            
+            <h3>Enregistrement</h3>
+            <table>
+                <tr>
+                    <th>Option</th>
+                    <th>Description</th>
+                </tr>
+                <tr>
+                    <td><code>--record=fichier.mp4</code></td>
+                    <td>Enregistre en MP4</td>
+                </tr>
+                <tr>
+                    <td><code>--record=fichier.mkv</code></td>
+                    <td>Enregistre en MKV</td>
+                </tr>
+                <tr>
+                    <td><code>--no-video-playback</code></td>
+                    <td>Enregistre sans afficher</td>
+                </tr>
+            </table>
+            
+            <h3>Exemples combinés</h3>
+            <div class="code-block">
+                <code># Usage quotidien optimal<br>
+scrcpy --turn-screen-off --stay-awake --max-size=1920<br><br>
+# Présentation en plein écran<br>
+scrcpy --fullscreen --show-touches<br><br>
+# Enregistrement haute qualité<br>
+scrcpy --record=demo.mp4 --video-bit-rate=16M<br><br>
+# Connexion Wi-Fi économe en batterie<br>
+scrcpy --max-size=1024 --max-fps=30 --video-bit-rate=4M</code>
+            </div>
+        </section>
+        
+        <section id="depannage">
+            <h2>🔧 Dépannage</h2>
+            
+            <h3>Erreur : "no devices/emulators found"</h3>
+            <div class="error">
+                <p><strong>Cause :</strong> ADB ne détecte pas votre téléphone.</p>
+            </div>
+            <p><strong>Solutions :</strong></p>
+            <ul>
+                <li>Vérifiez que le débogage USB est activé</li>
+                <li>Essayez un autre câble USB (certains ne transmettent que l'alimentation)</li>
+                <li>Essayez un autre port USB</li>
+                <li>Installez les drivers USB de votre fabricant</li>
+                <li>Redémarrez ADB :</li>
+            </ul>
+            <div class="code-block"><code>adb kill-server<br>adb start-server<br>adb devices</code></div>
+            
+            <h3>Erreur : "device unauthorized"</h3>
+            <div class="error">
+                <p><strong>Cause :</strong> Vous n'avez pas accepté l'autorisation sur le téléphone.</p>
+            </div>
+            <p><strong>Solutions :</strong></p>
+            <ul>
+                <li>Regardez l'écran de votre téléphone - une popup attend votre confirmation</li>
+                <li>Cliquez sur "Autoriser" et cochez "Toujours autoriser"</li>
+                <li>Si pas de popup, allez dans <em>Options développeur → Révoquer les autorisations de débogage USB</em> puis reconnectez</li>
+            </ul>
+            
+            <h3>La connexion Wi-Fi ne fonctionne pas</h3>
+            <div class="error">
+                <p><strong>Cause :</strong> Problème réseau ou configuration.</p>
+            </div>
+            <p><strong>Solutions :</strong></p>
+            <ul>
+                <li>Vérifiez que PC et téléphone sont sur le <strong>même réseau Wi-Fi</strong></li>
+                <li>Vérifiez que l'IP est correcte</li>
+                <li>Connectez d'abord en USB et exécutez <code>adb tcpip 5555</code></li>
+                <li>Désactivez temporairement le pare-feu Windows</li>
+                <li>Certains routeurs isolent les appareils (isolation client) - désactivez cette option</li>
+            </ul>
+            
+            <h3>Écran noir ou image qui freeze</h3>
+            <div class="error">
+                <p><strong>Cause :</strong> Problème de codec ou bande passante insuffisante.</p>
+            </div>
+            <p><strong>Solutions :</strong></p>
+            <ul>
+                <li>Réduisez la résolution : <code>scrcpy --max-size=1024</code></li>
+                <li>Réduisez le bitrate : <code>scrcpy --video-bit-rate=4M</code></li>
+                <li>Limitez les FPS : <code>scrcpy --max-fps=30</code></li>
+                <li>Préférez la connexion USB au Wi-Fi</li>
+            </ul>
+            
+            <h3>Lag / Latence importante</h3>
+            <div class="tip">
+                <p><strong>Pour réduire la latence :</strong></p>
+                <ul>
+                    <li>Utilisez un câble USB plutôt que Wi-Fi</li>
+                    <li>Réduisez la résolution et le bitrate</li>
+                    <li>Fermez les applications gourmandes sur le PC</li>
+                    <li>Utilisez un port USB 3.0 si disponible</li>
+                </ul>
+            </div>
+        </section>
+        
+        <section id="gui">
+            <h2>🖥️ Interfaces graphiques</h2>
+            
+            <p>Trois interfaces graphiques sont disponibles. Choisissez celle qui correspond à vos préférences :</p>
+            
+            <div class="card-grid">
+                <div class="card">
+                    <h4>🐍 Python + Tkinter</h4>
+                    <p><code>gui/scrcpy_gui_python.pyw</code></p>
+                    <p><strong>Avantages :</strong></p>
+                    <ul>
+                        <li>Interface moderne et complète</li>
+                        <li>Portable (fonctionne sur tous les OS)</li>
+                        <li>Facile à personnaliser</li>
+                    </ul>
+                    <p><strong>Prérequis :</strong> Python 3.x installé</p>
+                </div>
+                
+                <div class="card">
+                    <h4>💠 PowerShell</h4>
+                    <p><code>gui/scrcpy_gui_powershell.ps1</code></p>
+                    <p><strong>Avantages :</strong></p>
+                    <ul>
+                        <li>Aucune dépendance externe</li>
+                        <li>Natif Windows</li>
+                        <li>Intégration système</li>
+                    </ul>
+                    <p><strong>Prérequis :</strong> Windows PowerShell</p>
+                </div>
+                
+                <div class="card">
+                    <h4>🔥 AutoHotkey</h4>
+                    <p><code>gui/scrcpy_gui_autohotkey.ahk</code></p>
+                    <p><strong>Avantages :</strong></p>
+                    <ul>
+                        <li>Très léger</li>
+                        <li>Raccourcis globaux</li>
+                        <li>Icône système tray</li>
+                    </ul>
+                    <p><strong>Prérequis :</strong> AutoHotkey v2</p>
+                </div>
+            </div>
+        </section>
+    </main>
+    
+    <footer>
+        <p>SCRCPY est un projet open-source développé par <a href="https://github.com/Genymobile/scrcpy" target="_blank">Genymobile</a></p>
+        <p>Cette documentation a été créée pour faciliter l'utilisation quotidienne.</p>
+    </footer>
+</body>
+</html>

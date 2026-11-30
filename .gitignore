@@ -1,0 +1,25 @@
+# Donnees locales (config avec IP/chemins, scrcpy telecharge, enregistrements)
+AndroidMirror_data/
+recordings/
+screenshots/
+
+# Binaires scrcpy / adb (telecharges par l'application)
+*.exe
+*.dll
+scrcpy-server
+
+# Build PyInstaller
+build/
+dist/
+*.spec
+
+# Python / divers
+__pycache__/
+*.py[cod]
+*.bak*
+*.old
+.cursor/
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
