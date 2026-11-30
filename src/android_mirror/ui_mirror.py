@@ -112,7 +112,8 @@ class MirrorMixin:
             # Mode normal: fenetre separee, sans console
             self.log(f"Lancement : {subprocess.list2cmdline(cmd)}", 'info')
             try:
-                self.spawn_scrcpy(cmd)
+                # Memorise pour les commandes rapides (raccourcis envoyes a sa fenetre)
+                self.separate_process = self.spawn_scrcpy(cmd)
                 self.log("scrcpy lancé", 'success')
             except Exception as e:
                 self.log(f"Erreur : {e}", 'error')

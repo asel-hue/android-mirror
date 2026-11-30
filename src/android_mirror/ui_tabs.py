@@ -5,7 +5,7 @@ import os
 import tkinter as tk
 from tkinter import ttk, filedialog
 
-from . import __version__
+from . import __version__, quickactions
 from .install import APP_NAME
 from .theme import COLORS, ICONS, Tooltip, style_log_tags
 from .updater import GITHUB_RELEASES_URL
@@ -399,6 +399,10 @@ class TabsMixin:
                 ("F5", "Actualiser les appareils"),
                 ("Ctrl+L", "Lancer en fenêtre séparée"),
                 ("Ctrl+E", "Lancer dans l’application")]),
+            ("Dans Android Mirror · Commandes rapides",
+             "Agissent sur le téléphone sélectionné (aussi via la barre de droite de l’onglet "
+             "Écran). Sans effet quand le curseur est dans un champ de saisie.",
+             [(a.app_key[1], a.label) for a in quickactions.ACTIONS if a.app_key]),
             ("Dans la fenêtre scrcpy · Navigation",
              "MOD = Alt gauche ou Win gauche par défaut, modifiable dans "
              "Configuration › Clavier, souris et fenêtre.", [
@@ -534,6 +538,9 @@ class TabsMixin:
         # Zone d'affichage pour scrcpy
         self.embed_frame = ttk.Frame(tab)
         self.embed_frame.pack(fill=tk.BOTH, expand=True)
+
+        # Commandes rapides (barre verticale a droite du miroir, repliable)
+        self.create_quick_panel(self.embed_frame)
 
         # Canvas qui contiendra la fenetre scrcpy (SetParent)
         self.embed_canvas = tk.Canvas(self.embed_frame, bg=COLORS['field'], highlightthickness=1,

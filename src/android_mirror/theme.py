@@ -429,7 +429,13 @@ ICONS = {'play': '\ue768', 'stop': '\ue71a', 'rec': '\ue7c8', 'capture': '\ue722
          'update': '\ue896', 'sync': '\ue895', 'apk': '\ue7b8', 'file': '\ue8a5',
          'upload': '\ue898', 'phone': '\ue8ea', 'warning': '\ue7ba', 'error': '\uea39',
          'ok': '\ue930', 'info': '\ue946', 'lock': '\ue72e', 'folder': '\ue8b7',
-         'close': '\ue711', 'keyboard': '\ue765', 'view': '\ue890'}
+         'close': '\ue711', 'keyboard': '\ue765', 'view': '\ue890',
+         # Commandes rapides (onglet Ecran)
+         'home': '\ue80f', 'back': '\ue72b', 'recents': '\ue7c4', 'power': '\ue7e8',
+         'vol_down': '\ue993', 'vol_up': '\ue995', 'mute': '\ue74f', 'notif': '\uea8f',
+         'quick_settings': '\ue9e9', 'collapse': '\ue70e', 'rotate': '\ue7ad',
+         'screen_off': '\uec8a', 'screen_on': '\ue706', 'clipboard': '\ue77f',
+         'panel_hide': '\ue76c', 'panel_show': '\ue76b'}
 
 
 class Tooltip:

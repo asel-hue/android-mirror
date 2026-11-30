@@ -23,10 +23,11 @@ from .ui_updates import UpdatesMixin
 from .ui_diagnostic import DiagnosticMixin
 from .ui_install import InstallMixin
 from .ui_selfupdate import AppUpdateMixin
+from .ui_quickactions import QuickActionsMixin
 
 
 class ScrcpyGUI(TabsMixin, ProfilesMixin, DevicesMixin, MirrorMixin, EmbedMixin, UpdatesMixin, DiagnosticMixin,
-                InstallMixin, AppUpdateMixin):
+                InstallMixin, AppUpdateMixin, QuickActionsMixin):
     # Choix proposes (valeur scrcpy, libelle affiche). 'auto' = option non transmise.
     VIDEO_SOURCES = cfgfile.VIDEO_SOURCES
     CAMERA_FACINGS = cfgfile.CAMERA_FACINGS
@@ -123,6 +124,8 @@ class ScrcpyGUI(TabsMixin, ProfilesMixin, DevicesMixin, MirrorMixin, EmbedMixin,
             'record_no_window': tk.BooleanVar(value=False),
             # Mise a jour de l'application : verification automatique (24 h, exe uniquement)
             'auto_check_app_update': tk.BooleanVar(value=True),
+            # Panneau de commandes rapides de l'onglet Ecran deplie
+            'quick_panel_open': tk.BooleanVar(value=True),
         }
         # 5 dernieres IP Wi-Fi utilisees (la plus recente en premier)
         self.recent_ips = []
@@ -134,6 +137,7 @@ class ScrcpyGUI(TabsMixin, ProfilesMixin, DevicesMixin, MirrorMixin, EmbedMixin,
         self._auto_refresh_running = False
         self._adb_busy = False          # vrai pendant install/mise a jour (adb arrete)
         self.record_process = None
+        self.separate_process = None    # dernier scrcpy en fenetre separee
         self.record_file = None
         self.record_start_time = None
         self._record_stopping = False
@@ -428,6 +432,7 @@ class ScrcpyGUI(TabsMixin, ProfilesMixin, DevicesMixin, MirrorMixin, EmbedMixin,
             if hasattr(self, 'embed_stop_btn'):
                 alive = self._mirror_state() in ('attached', 'starting')
                 self.embed_stop_btn.config(state='normal' if alive else 'disabled')
+            self._sync_quick_actions()
             if hasattr(self, 'run_diag_btn'):
                 shown = bool(self.install_scrcpy_btn.winfo_manager())
                 style = 'TButton' if shown else 'Accent.TButton'
@@ -854,6 +859,8 @@ class ScrcpyGUI(TabsMixin, ProfilesMixin, DevicesMixin, MirrorMixin, EmbedMixin,
             self.root.bind(seq, lambda e: (self.launch_scrcpy(embedded=False), 'break')[1])
         for seq in ('<Control-e>', '<Control-E>'):
             self.root.bind(seq, lambda e: (self.launch_scrcpy(embedded=True), 'break')[1])
+        # Commandes rapides : Ctrl+H accueil, Ctrl+B retour… (voir quickactions.ACTIONS)
+        self.setup_quick_shortcuts()
 
     def show_help(self):
         """Ouvre l'aide"""

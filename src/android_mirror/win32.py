@@ -32,3 +32,54 @@ else:
     CREATE_NO_WINDOW = 0
     STARTUPINFO = None
     user32 = None
+
+
+# --- Fenetres et clavier (commandes rapides) -----------------------------------------
+
+def is_window(hwnd):
+    """True si hwnd designe encore une fenetre existante."""
+    if not user32 or not hwnd:
+        return False
+    try:
+        return bool(user32.IsWindow(ctypes.c_void_p(hwnd)))
+    except Exception:
+        return False
+
+
+def find_process_window(pid):
+    """Premiere fenetre visible avec titre appartenant au processus pid (ex. fenetre scrcpy
+    separee), ou None."""
+    if not user32 or not pid:
+        return None
+    found = []
+
+    @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+    def callback(hwnd, _lparam):
+        if user32.IsWindowVisible(hwnd) and user32.GetWindowTextLengthW(hwnd) > 0:
+            owner = ctypes.c_ulong()
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+            if owner.value == pid:
+                found.append(hwnd)
+                return False
+        return True
+
+    try:
+        user32.EnumWindows(callback, 0)
+    except Exception:
+        return None
+    return found[0] if found else None
+
+
+def post_key_messages(hwnd, messages):
+    """Poste les messages clavier [(message, wParam, lParam)] (voir
+    quickactions.key_messages) dans la file de la fenetre (PostMessageW : pas de
+    changement de premier plan, fonctionne aussi pour la fenetre scrcpy integree).
+    Retourne True si tous ont ete postes."""
+    if not user32 or not hwnd:
+        return False
+    ok = True
+    for msg, wparam, lparam in messages:
+        if not user32.PostMessageW(ctypes.c_void_p(hwnd), ctypes.c_uint(msg),
+                                   ctypes.c_size_t(wparam), ctypes.c_ssize_t(lparam)):
+            ok = False
+    return ok

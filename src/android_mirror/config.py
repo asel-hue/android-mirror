@@ -21,7 +21,7 @@ SHORTCUT_MODS = [('auto', "Par défaut (Alt gauche / Win gauche)"),
 # Reglages persistes dans config.ini [settings] (cle config.ini -> cle self.config)
 BOOL_SETTINGS = ['turn_screen_off', 'stay_awake', 'fullscreen', 'show_touches', 'no_audio',
                  'new_display', 'no_control', 'always_on_top', 'record_no_window',
-                 'auto_check_app_update']
+                 'auto_check_app_update', 'quick_panel_open']
 STR_SETTINGS = ['max_size', 'bitrate', 'max_fps', 'video_source', 'camera_facing',
                 'audio_source', 'new_display_size', 'start_app', 'keyboard', 'mouse',
                 'shortcut_mod']

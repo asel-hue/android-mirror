@@ -13,6 +13,7 @@ Interface Windows (Python/Tkinter) pour afficher et contrôler un téléphone An
 - **Plusieurs appareils** : liste avec le modèle (« Pixel 7 · USB »), actualisation automatique.
 - **Profils par téléphone** : nom personnalisé, réglages de miroir propres à chaque téléphone, reconnexion Wi-Fi automatique (voir [Profils](#profils)).
 - **Source** : écran ou caméra (avant/arrière), son du téléphone ou micro, écran virtuel, lancement direct d'une application.
+- **Commandes rapides** (barre repliable à droite du miroir, onglet Écran) : Retour, Accueil, Applications récentes, volume, muet, notifications, réglages rapides, Marche/Arrêt, écran du téléphone éteint/rallumé, rotation, presse-papiers, capture, sans connaître les raccourcis scrcpy (voir [Raccourcis](#raccourcis)).
 - **Entrées** : clavier physique (UHID, bonne disposition AZERTY), souris, mode lecture seule.
 - **Enregistrement** MP4/MKV avec bouton STOP (fichier finalisé proprement) et indicateur REC ; capture d'écran.
 - **Fichiers** : installer un APK, envoyer des fichiers dans `/sdcard/Download/`, par les boutons ou par **glisser-déposer** depuis l'Explorateur sur la fenêtre : `.apk` → `adb install -r`, autres fichiers et dossiers → `adb push` vers `/sdcard/Download/` (appareil sélectionné). Plusieurs éléments sont traités l'un après l'autre (« Envoi 2/5 : photo.jpg… » dans la barre d'état et le journal) avec un récapitulatif à la fin ; les paquets fractionnés `.apks`/`.xapk` ne sont pas pris en charge. Déposé sur le miroir intégré, un fichier est traité par scrcpy lui-même (APK installé, autre fichier envoyé).
@@ -82,6 +83,17 @@ Chaque téléphone a son **profil**, enregistré dans `config.ini` (sections `[p
 | `F5` | Actualiser les appareils |
 | `Ctrl+L` | Lancer en fenêtre séparée |
 | `Ctrl+E` | Lancer dans l'application |
+| `Ctrl+B` / `Ctrl+H` / `Ctrl+S` | Retour / Accueil / Applications récentes |
+| `Ctrl+Haut` / `Ctrl+Bas` | Volume + / − |
+| `Ctrl+N` | Ouvrir les notifications |
+| `Ctrl+P` | Marche/Arrêt (verrouiller l'écran) |
+| `Ctrl+R` | Pivoter l'écran du téléphone (pendant le miroir) |
+
+Ces raccourcis agissent quand la fenêtre d'Android Mirror a le focus (pas la fenêtre scrcpy), et pas dans un champ de saisie. Ils reprennent les boutons de la barre **Commandes** de l'onglet Écran (repliable, état mémorisé dans `config.ini`, clé `quick_panel_open`) :
+
+- touches Android et volet via adb sur l'appareil sélectionné, en arrière-plan (`input keyevent 4/3/187/24/25/164/26`, `cmd statusbar expand-notifications | expand-settings | collapse`) ; le journal n'est renseigné qu'en cas d'erreur ;
+- rotation (`MOD+R`), écran du téléphone éteint / rallumé (`MOD+O` / `MOD+Maj+O`) : le raccourci scrcpy est posté à la fenêtre du miroir lancé par l'application (intégré ou séparé), avec la touche MOD configurée ; boutons inactifs sans miroir (aucun réglage système de rotation n'est modifié) ;
+- presse-papiers du PC → téléphone : `MOD+Maj+V` pendant le miroir, sinon `adb shell input text` pour du texte ASCII simple (500 caractères au plus, sans retour à la ligne).
 
 Dans la fenêtre scrcpy, la touche de raccourci (MOD) est **Alt gauche** par défaut (ex. `Alt+F` plein écran, `Alt+H` accueil, `Alt+B` retour). Voir l'onglet Aide.
 
@@ -133,8 +145,11 @@ src/android_mirror/            package de l'application
   adb.py, scrcpy_cmd.py        commandes adb et scrcpy (fonctions pures)
   profiles.py                  profils par téléphone, correspondance Wi-Fi (ro.serialno), reconnexion
   ui_profiles.py               profils dans l'interface : chargement, Renommer/Oublier, adb connect auto
+  quickactions.py              commandes rapides : table des actions, input text, messages clavier MOD+…
+  ui_quickactions.py           barre de commandes rapides (onglet Écran) et raccourcis Ctrl+H, Ctrl+B…
   transfers.py                 transferts APK/fichiers : classement, commandes, file d'attente
   dragdrop.py                  glisser-déposer Win32 (DragAcceptFiles, WM_DROPFILES, ctypes)
+  win32.py                     constantes Win32, fenêtres d'un processus, envoi de touches (PostMessage)
   updater.py, process.py       mise à jour de scrcpy, lancement/arrêt propre
   diagnostics.py               erreurs connues et solutions
 src/CREER_EXE_PORTABLE.bat     build de l'exe (PyInstaller)
