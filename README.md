@@ -26,7 +26,23 @@ Interface Windows (Python/Tkinter) pour afficher et contrôler un téléphone An
 ## Installation
 
 1. Téléchargez `Android Mirror.exe` depuis la page [Releases](../../releases) et placez-le dans un dossier.
-2. Lancez-le : au premier démarrage, cliquez sur **Installer scrcpy** (téléchargé dans `AndroidMirror_data\scrcpy\` à côté de l'exe).
+2. Lancez-le : au premier démarrage, cliquez sur **Installer scrcpy** (téléchargé dans `%LOCALAPPDATA%\AndroidMirror\scrcpy\`).
+
+### Où sont les données ?
+
+Rien n'est écrit à côté de l'exe (qui peut se trouver dans un dossier synchronisé par OneDrive) :
+
+| Données | Emplacement par défaut |
+|---|---|
+| Configuration (`config.ini`, dernières IP), scrcpy/adb, journaux | `%LOCALAPPDATA%\AndroidMirror\` |
+| Enregistrements vidéo | `Vidéos\Android Mirror\` |
+| Captures d'écran | `Images\Android Mirror\` |
+
+Si les dossiers Vidéos / Images sont redirigés vers OneDrive (sauvegarde des dossiers OneDrive), les enregistrements et captures vont dans `%LOCALAPPDATA%\AndroidMirror\recordings\` et `screenshots\` pour ne pas envoyer l'écran du téléphone dans le cloud. Les deux dossiers se changent dans l'onglet Configuration (carte *Enregistrement*, boutons **Parcourir…** et **Dossier des captures…**). L'onglet Diagnostic affiche le dossier des données (bouton **Ouvrir le dossier des données**).
+
+**Mode portable** : créez un fichier vide `portable.txt` à côté de l'exe (ou un fichier `portable` dans `AndroidMirror_data\`) pour tout garder dans `AndroidMirror_data\` à côté de l'exe (ancien comportement, clé USB…).
+
+**Migration** : au premier lancement d'une version récente, si un ancien `AndroidMirror_data\` existe à côté de l'exe (et sans mode portable), `config.ini` et `scrcpy\` sont **copiés** vers `%LOCALAPPDATA%\AndroidMirror\` (le dossier d'enregistrement qui pointait dans l'ancien dossier est remplacé par le nouveau défaut). Les anciens enregistrements et captures ne sont pas déplacés. Un fichier `MIGRATED_TO.txt` est écrit dans l'ancien dossier, qui peut ensuite être supprimé (après avoir récupéré les vidéos à conserver). Si scrcpy n'a pas pu être copié, il reste utilisé depuis l'ancien dossier.
 
 ### Préparer le téléphone
 
@@ -51,6 +67,8 @@ Prérequis : Python 3.10+ (Tkinter inclus), Windows 10/11. Aucune dépendance d'
 ```powershell
 python src\AndroidMirror.pyw
 ```
+
+Depuis les sources, les données suivent la même règle que l'exe (`%LOCALAPPDATA%\AndroidMirror`). La variable d'environnement `ANDROID_MIRROR_DATA` force un autre dossier (chemin absolu, ou relatif au dossier de l'application : `ANDROID_MIRROR_DATA=AndroidMirror_data` redonne l'ancien comportement, données à la racine du dépôt) ; enregistrements et captures vont alors dans ce dossier. Les tests redirigent toutes les données vers des dossiers temporaires.
 
 Tests (pytest) :
 
@@ -78,7 +96,8 @@ src/android_mirror/            package de l'application
   ui_mirror.py, ui_updates.py,   onglets, appareils/Wi-Fi, lancement/enregistrement,
   ui_diagnostic.py, embed.py     mise à jour, diagnostic, intégration Win32
   theme.py                     thème Fluent sombre, DPI, icônes, infobulles
-  paths.py                     dossier de l'app, données, ressources embarquées
+  paths.py                     dossier de l'app, données (LOCALAPPDATA/portable), ressources
+  migration.py                 copie de l'ancien AndroidMirror_data au premier lancement
   config.py                    lecture/écriture/migration de config.ini
   adb.py, scrcpy_cmd.py        commandes adb et scrcpy (fonctions pures)
   updater.py, process.py       mise à jour de scrcpy, lancement/arrêt propre
@@ -91,7 +110,7 @@ AIDE.html                      aide détaillée
 docs/                          captures du README
 ```
 
-Les données (`AndroidMirror_data/` : configuration, scrcpy, enregistrements) sont créées à côté de l'exe (ou à la racine du dépôt depuis les sources) et ne sont pas versionnées.
+Les données ne sont pas dans le dépôt : voir [Où sont les données ?](#où-sont-les-données-) (`AndroidMirror_data/`, utilisé en mode portable ou avec `ANDROID_MIRROR_DATA`, est ignoré par git).
 
 ## Crédits
 

@@ -429,7 +429,13 @@ class DevicesMixin:
     def take_screenshot(self):
         """Prend une capture d'écran"""
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        filename = os.path.join(self.screenshots_dir, f"screenshot_{timestamp}.png")
+        folder = self.config['screenshot_path'].get() or self.screenshots_dir
+        try:
+            os.makedirs(folder, exist_ok=True)
+        except OSError as e:
+            self.log(f"Dossier des captures inaccessible : {e}", 'error')
+            return
+        filename = os.path.join(folder, f"screenshot_{timestamp}.png")
 
         def on_result(result):
             data = result.stdout or b''

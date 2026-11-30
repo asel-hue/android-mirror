@@ -55,15 +55,20 @@ def test_classify_line(line, level):
     assert classify_line(line) == level
 
 
+@pytest.mark.real_app_dir
 def test_paths_source_mode():
     root = paths.source_root()
     assert os.path.isfile(os.path.join(root, 'icon.ico'))
     assert os.path.isdir(os.path.join(root, 'src', 'android_mirror'))
     assert paths.app_dir() == root
-    assert paths.data_dir() == os.path.join(root, 'AndroidMirror_data')
+    assert paths.legacy_data_dir() == os.path.join(root, 'AndroidMirror_data')
+    if not paths.is_portable():
+        # LOCALAPPDATA redirige par la fixture isolate_data
+        assert paths.data_dir() == os.path.join(os.environ['LOCALAPPDATA'], 'AndroidMirror')
     assert paths.resource_path('icon_512.png') == os.path.join(root, 'icon_512.png')
 
 
+@pytest.mark.real_app_dir
 def test_paths_frozen_mode(monkeypatch, tmp_path):
     monkeypatch.setattr(sys, 'frozen', True, raising=False)
     monkeypatch.setattr(sys, 'executable', str(tmp_path / 'Android Mirror.exe'))

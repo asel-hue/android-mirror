@@ -108,7 +108,7 @@ def read_settings(config_file, base_dir, allowed=allowed_values):
     """Lit [settings] -> dict ordonné {cle: valeur} des réglages présents et valides.
 
     Clés : BOOL_SETTINGS (bool), STR_SETTINGS (str), 'last_ip', 'recent_ips' (liste),
-    'record_path' (absolu : relatif -> base_dir). En cas d'erreur, renvoie ce qui a été lu."""
+    'record_path' / 'screenshot_path' (absolus : relatif -> base_dir). En cas d'erreur, renvoie ce qui a été lu."""
     values = {}
     if not os.path.exists(config_file):
         return values
@@ -133,18 +133,20 @@ def read_settings(config_file, base_dir, allowed=allowed_values):
             if config.has_option('settings', 'recent_ips'):
                 ips = [x.strip() for x in config.get('settings', 'recent_ips').split(',')]
                 values['recent_ips'] = [x for x in ips if x][:5]
-            if config.has_option('settings', 'record_path'):
-                value = config.get('settings', 'record_path')
-                if value and not os.path.isabs(value):
-                    value = os.path.join(base_dir, value)
-                if value:
-                    values['record_path'] = value
+            for key in ('record_path', 'screenshot_path'):
+                if config.has_option('settings', key):
+                    value = config.get('settings', key)
+                    if value and not os.path.isabs(value):
+                        value = os.path.join(base_dir, value)
+                    if value:
+                        values[key] = value
     except Exception as e:
         print(f"Erreur chargement config: {e}")
     return values
 
 
-def write_settings(config_file, settings, record_path, last_ip, recent_ips):
+def write_settings(config_file, settings, record_path, last_ip, recent_ips,
+                   screenshot_path=None):
     """Écrit [settings] (en conservant [window]). `settings` : {cle: valeur} pour
     BOOL_SETTINGS et STR_SETTINGS. Lève une exception en cas d'échec d'écriture."""
     config = configparser.ConfigParser(interpolation=None)
@@ -161,6 +163,8 @@ def write_settings(config_file, settings, record_path, last_ip, recent_ips):
     for key in STR_SETTINGS:
         config.set('settings', key, str(settings[key]).replace('\n', ' '))
     config.set('settings', 'record_path', record_path)
+    if screenshot_path is not None:
+        config.set('settings', 'screenshot_path', screenshot_path)
     config.set('settings', 'last_ip', last_ip)
     config.set('settings', 'recent_ips', ','.join(recent_ips[:5]))
     with open(config_file, 'w', encoding='utf-8') as f:

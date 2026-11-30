@@ -9,14 +9,14 @@ from tkinter import messagebox
 from datetime import datetime
 
 from . import paths
-from .paths import DATA_FOLDER_NAME, resource_path
+from .paths import resource_path
 from .app import ScrcpyGUI
 from .theme import enable_dpi_awareness
 
 
 def _write_crash_log(text):
-    """Ecrit l'erreur dans AndroidMirror_data/logs (en --windowed il n'y a pas de console)."""
-    log_dir = os.path.join(paths.app_dir(), DATA_FOLDER_NAME, "logs")
+    """Ecrit l'erreur dans <dossier des donnees>/logs (en --windowed il n'y a pas de console)."""
+    log_dir = os.path.join(paths.data_dir(), "logs")
     try:
         os.makedirs(log_dir, exist_ok=True)
         path = os.path.join(log_dir, "erreurs.log")

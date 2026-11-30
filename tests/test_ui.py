@@ -21,11 +21,21 @@ def test_window_tabs_widgets_shortcuts(gui):
 
 def test_data_redirected_to_tmp(gui, tmp_path):
     assert gui.app_dir == str(tmp_path)
-    assert gui.config_file == os.path.join(str(tmp_path), 'AndroidMirror_data', 'config.ini')
-    assert gui.config['record_path'].get() == os.path.join(str(tmp_path), 'AndroidMirror_data',
-                                                           'recordings')
-    for sub in ('recordings', 'screenshots', 'logs'):
-        assert os.path.isdir(os.path.join(str(tmp_path), 'AndroidMirror_data', sub))
+    data = os.path.join(str(tmp_path), 'LocalAppData', 'AndroidMirror')
+    assert gui.data_dir == data
+    assert gui.config_file == os.path.join(data, 'config.ini')
+    assert os.path.isdir(os.path.join(data, 'logs'))
+    # Videos / Images (redirigees par isolate_data vers un dossier temporaire)
+    assert gui.config['record_path'].get().endswith(os.path.join('Videos', 'Android Mirror'))
+    assert gui.config['screenshot_path'].get().endswith(os.path.join('Pictures', 'Android Mirror'))
+    assert not os.path.exists(os.path.join(str(tmp_path), 'AndroidMirror_data'))
+
+
+def test_screenshot_path_persisted(gui):
+    gui.config['screenshot_path'].set(r'D:\Captures')
+    gui.save_config(quiet=True)
+    from android_mirror import config as cfgfile
+    assert cfgfile.read_settings(gui.config_file, gui.scrcpy_dir)['screenshot_path'] == r'D:\Captures'
 
 
 def test_selected_serial(gui):

@@ -11,7 +11,7 @@ from datetime import datetime
 
 from . import config as cfgfile
 from . import paths
-from .paths import DATA_FOLDER_NAME
+from . import migration, updater
 from .theme import COLORS, ICONS, Tooltip, apply_theme, set_dark_titlebar, style_log_tags
 from .diagnostics import ERROR_SOLUTIONS
 from .ui_tabs import TabsMixin
@@ -39,15 +39,36 @@ class ScrcpyGUI(TabsMixin, DevicesMixin, MirrorMixin, EmbedMixin, UpdatesMixin, 
         self.root.title("Android Mirror")
         self.root.resizable(True, True)
         
-        # Determiner le dossier de l'application (pour les donnees) - AVANT load_window_geometry
-        # (a cote de l'exe, ou racine du depot "Android Mirror" depuis les sources)
+        # Dossier de l'application (exe, ou racine du depot depuis les sources) et dossier
+        # des donnees (config, scrcpy, journaux) : %LOCALAPPDATA%\AndroidMirror par defaut,
+        # AndroidMirror_data a cote de l'exe en mode portable (voir paths.py)
         self.app_dir = paths.app_dir()
-        
-        # Dossier pour les fichiers generes (config, recordings, logs, scrcpy, etc.)
-        self.data_dir = os.path.join(self.app_dir, DATA_FOLDER_NAME)
-        if not os.path.exists(self.data_dir):
-            os.makedirs(self.data_dir)
-        
+        self.data_mode = paths.data_mode()
+        self.data_dir = paths.data_dir()
+        self.legacy_data_dir = paths.legacy_data_dir()
+        os.makedirs(self.data_dir, exist_ok=True)
+
+        # Enregistrements / captures par defaut (Videos / Images, ou dossier des donnees)
+        self.recordings_dir = paths.default_media_dir('videos', self.data_dir)
+        self.screenshots_dir = paths.default_media_dir('pictures', self.data_dir)
+        self.logs_dir = os.path.join(self.data_dir, "logs")
+        os.makedirs(self.logs_dir, exist_ok=True)
+
+        # Premier lancement apres mise a jour : copie de l'ancien AndroidMirror_data
+        # (messages journalises une fois l'interface creee)
+        self._startup_messages = []
+        if self.data_mode == 'local':
+            try:
+                result = migration.migrate_legacy_data(
+                    self.legacy_data_dir, self.data_dir,
+                    {'record_path': self.recordings_dir, 'screenshot_path': self.screenshots_dir},
+                    stop_processes=updater.stop_scrcpy_processes)
+                if result:
+                    self._startup_messages = result['messages']
+            except Exception as e:
+                self._startup_messages = [(f"Migration de l’ancien dossier de données "
+                                           f"impossible : {e}", 'error')]
+
         self.config_file = os.path.join(self.data_dir, "config.ini")
         
         # Charger la taille de fenetre sauvegardee ou utiliser la taille par defaut
@@ -59,20 +80,7 @@ class ScrcpyGUI(TabsMixin, DevicesMixin, MirrorMixin, EmbedMixin, UpdatesMixin, 
         
         # Dossier scrcpy dans data_dir (pour installation automatique)
         self.scrcpy_install_dir = os.path.join(self.data_dir, "scrcpy")
-        
-        # Chercher scrcpy dans l'ordre de priorite:
-        # 1. Meme dossier que l'exe
-        # 2. Dossier AndroidMirror_data/scrcpy/
         self.scrcpy_dir = self.find_scrcpy_directory()
-        
-        # Sous-dossiers pour les donnees
-        self.recordings_dir = os.path.join(self.data_dir, "recordings")
-        self.screenshots_dir = os.path.join(self.data_dir, "screenshots")
-        self.logs_dir = os.path.join(self.data_dir, "logs")
-        
-        for folder in [self.recordings_dir, self.screenshots_dir, self.logs_dir]:
-            if not os.path.exists(folder):
-                os.makedirs(folder)
         
         # Détecter la version actuelle
         self.current_version = self.detect_current_version()
@@ -89,6 +97,7 @@ class ScrcpyGUI(TabsMixin, DevicesMixin, MirrorMixin, EmbedMixin, UpdatesMixin, 
             'max_fps': tk.StringVar(value=''),
             'ip_address': tk.StringVar(value=''),
             'record_path': tk.StringVar(value=self.recordings_dir),
+            'screenshot_path': tk.StringVar(value=self.screenshots_dir),
             # Source video / audio
             'video_source': tk.StringVar(value='display'),
             'camera_facing': tk.StringVar(value='back'),
@@ -139,6 +148,8 @@ class ScrcpyGUI(TabsMixin, DevicesMixin, MirrorMixin, EmbedMixin, UpdatesMixin, 
         self.create_widgets()
         self.setup_autosave()
         self.setup_shortcuts()
+        for message, level in self._startup_messages:
+            self.log(message, level)
         self.refresh_devices()
         self.detect_scrcpy_options()
         self.root.after(5000, self._auto_refresh_tick)
@@ -147,22 +158,16 @@ class ScrcpyGUI(TabsMixin, DevicesMixin, MirrorMixin, EmbedMixin, UpdatesMixin, 
         threading.Thread(target=self.check_update_silent, daemon=True).start()
     
     def find_scrcpy_directory(self):
-        """Cherche scrcpy dans les emplacements standards"""
-        # Ordre de priorite:
-        # 1. Meme dossier que l'exe
-        # 2. Dossier AndroidMirror_data/scrcpy/
-        
+        """Cherche scrcpy : dossier des donnees (scrcpy/), dossier de l'exe, puis ancien
+        AndroidMirror_data/scrcpy (si la migration n'a pas pu le copier)."""
         possible_paths = [
-            self.app_dir,
             self.scrcpy_install_dir,
+            self.app_dir,
+            os.path.join(self.legacy_data_dir, 'scrcpy'),
         ]
-        
         for path in possible_paths:
-            if path and os.path.exists(path):
-                scrcpy_exe = os.path.join(path, 'scrcpy.exe')
-                if os.path.exists(scrcpy_exe):
-                    return path
-        
+            if path and os.path.isfile(os.path.join(path, 'scrcpy.exe')):
+                return path
         # Si pas trouve, retourner le dossier d'installation (sera cree plus tard)
         return self.scrcpy_install_dir
     
@@ -777,6 +782,7 @@ class ScrcpyGUI(TabsMixin, DevicesMixin, MirrorMixin, EmbedMixin, UpdatesMixin, 
                         for key in self.BOOL_SETTINGS + self.STR_SETTINGS}
             cfgfile.write_settings(self.config_file, settings,
                                    record_path=self.config['record_path'].get(),
+                                   screenshot_path=self.config['screenshot_path'].get(),
                                    last_ip=self.config['ip_address'].get(),
                                    recent_ips=self.recent_ips)
             if not quiet:

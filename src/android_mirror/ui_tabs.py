@@ -252,13 +252,19 @@ class TabsMixin:
         ttk.Button(path_frame, text="Parcourir…", command=self.browse_folder).pack(
             side=tk.LEFT, padx=(px(8), 0))
         self._form_row(rec_grid, 0, "Dossier", path_frame, sticky='ew')
+        shot_frame = ttk.Frame(rec_grid, style='CardBody.TFrame')
+        ttk.Entry(shot_frame, textvariable=self.config['screenshot_path']).pack(
+            side=tk.LEFT, fill=tk.X, expand=True)
+        ttk.Button(shot_frame, text="Dossier des captures…",
+                   command=self.browse_screenshot_folder).pack(side=tk.LEFT, padx=(px(8), 0))
+        self._form_row(rec_grid, 1, "Captures", shot_frame, sticky='ew')
         self.record_format = tk.StringVar(value='MP4')
-        self._form_row(rec_grid, 1, "Format",
+        self._form_row(rec_grid, 2, "Format",
                        ttk.Combobox(rec_grid, textvariable=self.record_format, values=['MP4', 'MKV'],
                                     state='readonly', width=8))
         ttk.Checkbutton(rec_grid, text="Enregistrer sans afficher (pas de fenêtre)",
                         variable=self.config['record_no_window']).grid(
-            row=2, column=0, columnspan=2, sticky='w')
+            row=3, column=0, columnspan=2, sticky='w')
 
         record_btn_frame = ttk.Frame(record_frame, style='CardBody.TFrame')
         record_btn_frame.pack(fill=tk.X, pady=(px(12), 0))
@@ -454,8 +460,10 @@ class TabsMixin:
         data_label = ttk.Label(pgrid, text=self._short_path(self.data_dir), style='Card.Mono.TLabel')
         data_label.grid(row=1, column=1, sticky='w', padx=(0, px(12)))
         Tooltip(data_label, self.data_dir)
-        ttk.Button(pgrid, text="Ouvrir le dossier", style='Ghost.TButton',
-                   command=lambda: os.startfile(self.data_dir)).grid(row=1, column=2, sticky='e')
+        ttk.Button(pgrid, text="Ouvrir le dossier des données", style='Ghost.TButton',
+                   command=self._open_data_dir).grid(row=1, column=2, sticky='e')
+        ttk.Label(pgrid, text=self._data_mode_text(), style='Card.Muted.TLabel').grid(
+            row=2, column=1, columnspan=2, sticky='w', pady=(px(2), 0))
 
         # Documentation
         doc_frame = self.create_card(scrollable_frame, "Documentation",
@@ -540,6 +548,21 @@ class TabsMixin:
         folder = filedialog.askdirectory(initialdir=self.config['record_path'].get())
         if folder:
             self.config['record_path'].set(folder)
+
+    def browse_screenshot_folder(self):
+        """Choisir le dossier des captures d'écran"""
+        folder = filedialog.askdirectory(initialdir=self.config['screenshot_path'].get())
+        if folder:
+            self.config['screenshot_path'].set(folder)
+
+    def _data_mode_text(self):
+        return {'portable': "Mode portable (à côté de l’exe)",
+                'env': "Défini par la variable ANDROID_MIRROR_DATA"}.get(
+            getattr(self, 'data_mode', 'local'), "Configuration, scrcpy et journaux (non synchronisé par OneDrive)")
+
+    def _open_data_dir(self):
+        os.makedirs(self.data_dir, exist_ok=True)
+        os.startfile(self.data_dir)
 
     def _make_choice(self, parent, key, choices, width):
         """Combobox en lecture seule affichant des libelles, liee a self.config[key] (valeur scrcpy)."""
