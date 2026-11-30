@@ -26,10 +26,11 @@ from .ui_install import InstallMixin
 from .ui_selfupdate import AppUpdateMixin
 from .ui_quickactions import QuickActionsMixin
 from .ui_advanced import AdvancedMixin
+from .ui_tethering import TetheringMixin
 
 
 class ScrcpyGUI(TabsMixin, ProfilesMixin, DevicesMixin, MirrorMixin, EmbedMixin, UpdatesMixin, DiagnosticMixin,
-                InstallMixin, AppUpdateMixin, QuickActionsMixin, AdvancedMixin):
+                InstallMixin, AppUpdateMixin, QuickActionsMixin, AdvancedMixin, TetheringMixin):
     # Choix proposes (valeur scrcpy, libelle affiche). 'auto' = option non transmise.
     VIDEO_SOURCES = cfgfile.VIDEO_SOURCES
     CAMERA_FACINGS = cfgfile.CAMERA_FACINGS
@@ -178,6 +179,7 @@ class ScrcpyGUI(TabsMixin, ProfilesMixin, DevicesMixin, MirrorMixin, EmbedMixin,
         # Profils par telephone (voir profiles.py / ui_profiles.py)
         self._init_profiles()
         self._init_advanced()
+        self._init_tethering()
         self.load_config()
         self.setup_styles()
         self._apply_saved_geometry()
@@ -358,6 +360,8 @@ class ScrcpyGUI(TabsMixin, ProfilesMixin, DevicesMixin, MirrorMixin, EmbedMixin,
         # Dernier message du journal (extensible, compresse en premier)
         self.status_msg = ttk.Label(bar, text="", style='Status.Muted.TLabel', anchor='w')
         self.status_msg.pack(side=tk.LEFT, fill=tk.X, expand=True)
+        # « Internet partagé » (partage de connexion USB, masqué sinon)
+        self.create_tether_indicator()
 
     def create_log_drawer(self):
         """Tiroir du journal (replie par defaut, ouvert par le bouton Journal)."""
@@ -456,6 +460,7 @@ class ScrcpyGUI(TabsMixin, ProfilesMixin, DevicesMixin, MirrorMixin, EmbedMixin,
                 alive = self._mirror_state() in ('attached', 'starting')
                 self.embed_stop_btn.config(state='normal' if alive else 'disabled')
             self._sync_quick_actions()
+            self._sync_tethering_ui()
             if hasattr(self, 'run_diag_btn'):
                 shown = bool(self.install_scrcpy_btn.winfo_manager())
                 style = 'TButton' if shown else 'Accent.TButton'
@@ -709,6 +714,7 @@ class ScrcpyGUI(TabsMixin, ProfilesMixin, DevicesMixin, MirrorMixin, EmbedMixin,
         """Charge le profil de l'appareil selectionne, rafraichit le selecteur d'appareil
         de l'onglet Ecran et l'etat de l'interface."""
         self._apply_active_profile()
+        self._tether_check_devices()     # téléphone du partage de connexion débranché
         if hasattr(self, 'devices_empty_label'):
             if self.devices_listbox.size():
                 self.devices_empty_label.place_forget()
@@ -794,6 +800,8 @@ class ScrcpyGUI(TabsMixin, ProfilesMixin, DevicesMixin, MirrorMixin, EmbedMixin,
         self.save_window_geometry()
         # Ne pas laisser un scrcpy orphelin (ecran du telephone reste eteint)
         self.stop_embedded_scrcpy(quiet=True)
+        # Partage de connexion : Ctrl+C (gnirehtet retire le VPN du telephone)
+        self.stop_tethering(wait=True)
         self.teardown_file_drop()       # procedure de fenetre d'origine restauree
         if self._focus_hook is not None:
             self._focus_hook.uninstall()

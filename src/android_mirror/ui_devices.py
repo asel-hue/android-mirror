@@ -317,6 +317,8 @@ class DevicesMixin:
             def on_start(result):
                 self.log("Serveur ADB démarré", 'success')
                 self.refresh_devices()
+                if hasattr(self, '_tether_after_adb_restart'):
+                    self._tether_after_adb_restart()  # adb reverse perdu : gnirehtet tunnel
 
             self.root.after(1000, lambda: self.run_command(self.adb_cmd('start-server', serial=False), on_start))
 

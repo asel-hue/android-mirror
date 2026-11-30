@@ -79,12 +79,14 @@ ADVANCED_DEFAULTS = {
     # Alimentation
     'keep_active': False, 'screen_off_timeout': '', 'power_off_on_close': False,
     'no_power_on': False,
+    # Partage de connexion (gnirehtet -d / -r) : réglages du PC
+    'tether_dns': '', 'tether_routes': '',
 }
 ADVANCED_BOOL = [k for k, v in ADVANCED_DEFAULTS.items() if isinstance(v, bool)]
 ADVANCED_STR = [k for k, v in ADVANCED_DEFAULTS.items() if not isinstance(v, bool)]
 # Réglages avancés qui concernent le PC (globaux) ; les autres sont par appareil (profiles.py)
 ADVANCED_GLOBAL = ['hwdec', 'window_borderless', 'render_fit', 'no_window_aspect_ratio_lock',
-                   'background_color']
+                   'background_color', 'tether_dns', 'tether_routes']
 
 # Reglages persistes dans config.ini [settings] (cle config.ini -> cle self.config)
 BOOL_SETTINGS = ['turn_screen_off', 'stay_awake', 'fullscreen', 'show_touches', 'no_audio',

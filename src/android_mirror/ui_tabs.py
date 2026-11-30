@@ -158,6 +158,9 @@ class TabsMixin:
                   style='Card.Muted.TLabel', wraplength=px(360), justify='left').pack(
             side=tk.LEFT, padx=(px(12), 0))
 
+        # === Partage de connexion internet (USB, gnirehtet ; carte repliable) ===
+        self.create_tethering_card(scrollable_frame)
+
         # === Lancement ===
         launch_frame = self.create_card(scrollable_frame, "Lancement")
         launch_btn_frame = ttk.Frame(launch_frame, style='CardBody.TFrame')
@@ -546,6 +549,38 @@ class TabsMixin:
                 row=r, column=0, sticky='nw', padx=(0, px(12)), pady=px(2))
             ttk.Label(agrid, text=text, style='Card.TLabel', wraplength=px(420),
                       justify='left').grid(row=r, column=1, sticky='w', pady=px(2))
+
+        # Partage de connexion internet (gnirehtet)
+        tether_frame = self.create_card(
+            scrollable_frame, "Partage de connexion internet (USB)",
+            "Configuration › Partage de connexion internet : le téléphone utilise la connexion "
+            "du PC par le câble USB.")
+        tether_tips = [
+            ("Première utilisation", "« Installer le partage de connexion » télécharge "
+                                     "gnirehtet (Genymobile, moins de 1 Mo, vérifié par "
+                                     "SHA-256), puis « Activer »."),
+            ("Autorisation VPN", "Au premier lancement, le téléphone demande d’autoriser une "
+                                 "connexion VPN : touchez OK. Une icône de clé s’affiche "
+                                 "ensuite dans sa barre d’état."),
+            ("USB uniquement", "Indisponible pour un téléphone connecté en Wi-Fi. Le partage "
+                               "s’arrête au débranchement et à la fermeture de l’application."),
+            ("Pare-feu", "Si Windows demande d’autoriser gnirehtet (relais local, port "
+                         "31416), acceptez."),
+            ("Pas d’internet ?", "Désactivez l’autre VPN du téléphone, puis Désactiver / "
+                                 "Activer. Le journal (préfixe gnirehtet:) et l’onglet "
+                                 "Diagnostic indiquent la cause.")]
+        tgrid = ttk.Frame(tether_frame, style='CardBody.TFrame')
+        tgrid.pack(fill=tk.X)
+        tgrid.columnconfigure(0, minsize=px(230))
+        tgrid.columnconfigure(1, weight=1)
+        for r, (title, text) in enumerate(tether_tips):
+            ttk.Label(tgrid, text=title, style='Card.Strong.TLabel').grid(
+                row=r, column=0, sticky='nw', padx=(0, px(12)), pady=px(2))
+            ttk.Label(tgrid, text=text, style='Card.TLabel', wraplength=px(420),
+                      justify='left').grid(row=r, column=1, sticky='w', pady=px(2))
+        ttk.Label(tether_frame, text="gnirehtet : Copyright © 2017 Genymobile, licence "
+                                     "Apache 2.0 (github.com/Genymobile/gnirehtet).",
+                  style='Card.Muted.TLabel').pack(anchor='w', pady=(px(8), 0))
 
         # Emplacements
         paths_frame = self.create_card(scrollable_frame, "Emplacements")

@@ -98,6 +98,13 @@ def safe_extract(zip_file, extract_root):
         zf.extractall(extract_root)
 
 
+def _size(done, total):
+    """« 3 / 12 Mo » (ou en Ko sous 1 Mo : petites archives comme gnirehtet)."""
+    if total < 1048576:
+        return f"{done // 1024} / {total // 1024} Ko"
+    return f"{done // 1048576} / {total // 1048576} Mo"
+
+
 def download_file(url, dest, progress, http_get=http_get):
     """Télécharge `url` dans `dest` en signalant la progression (par paliers de 10 %).
     Retourne le SHA-256 (hexadécimal) du fichier. Lève une exception si incomplet."""
@@ -116,7 +123,7 @@ def download_file(url, dest, progress, http_get=http_get):
                 pct = done * 100 // total
                 if pct >= last_pct + 10:
                     last_pct = pct
-                    progress(f"Téléchargement… {pct} % ({done // 1048576} / {total // 1048576} Mo)")
+                    progress(f"Téléchargement… {pct} % ({_size(done, total)})")
 
     if total and done != total:
         raise Exception(f"Téléchargement incomplet ({done}/{total} octets)")

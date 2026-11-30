@@ -20,6 +20,7 @@ Interface Windows (Python/Tkinter) pour afficher et contrôler un téléphone An
 - **Entrées** : clavier physique (UHID recommandé, bonne disposition AZERTY), souris, mode lecture seule. Un clic dans le miroir intégré lui donne le clavier ; un clic ailleurs dans l'application le reprend.
 - **Enregistrement** MP4/MKV avec bouton STOP (fichier finalisé proprement) et indicateur REC : pendant un miroir intégré, celui-ci est relancé avec l'enregistrement (courte reconnexion) puis sans à l'arrêt ; sans miroir, enregistrement en arrière-plan sans fenêtre. Capture d'écran (enregistrée sur le PC) ; bouton dossier et lien « Ouvrir » vers les captures et vidéos.
 - **Fichiers** : installer un APK, envoyer des fichiers dans `/sdcard/Download/`, par les boutons ou par **glisser-déposer** depuis l'Explorateur sur la fenêtre : `.apk` → `adb install -r`, autres fichiers et dossiers → `adb push` vers `/sdcard/Download/` (appareil sélectionné). Plusieurs éléments sont traités l'un après l'autre (« Envoi 2/5 : photo.jpg… » dans la barre d'état et le journal) avec un récapitulatif à la fin ; les paquets fractionnés `.apks`/`.xapk` ne sont pas pris en charge. Déposé sur le miroir intégré, un fichier est traité par scrcpy lui-même (APK installé, autre fichier envoyé).
+- **Partage de connexion internet (USB)** : le téléphone utilise la connexion du PC par le câble (reverse tethering avec [gnirehtet](https://github.com/Genymobile/gnirehtet), téléchargé à la demande), bouton Activer/Désactiver et indicateur « Internet partagé » (voir [Partage de connexion](#partage-de-connexion-internet-usb)).
 - **Mise à jour de scrcpy intégrée** : téléchargement depuis GitHub, vérification SHA-256, restauration automatique en cas d'échec.
 - **Diagnostic** : détection des erreurs courantes (appareil non autorisé, hors ligne, ADB…) avec solutions.
 - Thème sombre style Windows 11, compatible écrans haute résolution, réglages sauvegardés automatiquement.
@@ -53,6 +54,7 @@ Rien n'est écrit à côté de l'exe (qui peut se trouver dans un dossier synchr
 | Données | Emplacement par défaut |
 |---|---|
 | Configuration (`config.ini` : réglages, profils des téléphones, dernières IP), scrcpy/adb, journaux | `%LOCALAPPDATA%\AndroidMirror\` |
+| gnirehtet (partage de connexion, téléchargé à la demande) | `%LOCALAPPDATA%\AndroidMirror\gnirehtet\` |
 | Enregistrements vidéo | `Vidéos\Android Mirror\` |
 | Captures d'écran | `Images\Android Mirror\` |
 
@@ -122,6 +124,19 @@ Listes lues sur le téléphone (bouton ↻, en arrière-plan, mises en cache par
 **Mode OTG** (« Contrôle sans débogage USB ») : avertissement avant lancement (pas de vidéo ni de son, USB uniquement, pilote WinUSB via Zadig requis sous Windows). scrcpy arrête le serveur adb : l'application coupe le miroir intégré, met en pause la détection des appareils et les commandes adb jusqu'à la fermeture de la fenêtre OTG, puis actualise la liste.
 
 Non exposées : `--pause-on-exit` (pas de console dans l'application), `--tcpip` (le Wi-Fi est déjà géré avec les profils et la reconnexion automatique), `--orientation` (raccourci des deux orientations proposées séparément).
+
+## Partage de connexion internet (USB)
+
+Onglet **Configuration** › carte repliable *Partage de connexion internet (USB)* : le téléphone sélectionné navigue avec la connexion du PC (Ethernet, Wi-Fi du PC, VPN d'entreprise…) par le câble USB, sans Wi-Fi ni données mobiles. L'outil est [gnirehtet](https://github.com/Genymobile/gnirehtet) de Genymobile (licence Apache 2.0) : un VPN local sur le téléphone envoie le trafic, par le tunnel `adb reverse`, à un relais qui tourne sur le PC.
+
+- **Installation à la demande** : bouton **Installer le partage de connexion** (une fois). L'archive `gnirehtet-rust-win64-v2.5.1.zip` (≈ 870 Ko, contient `gnirehtet.exe` et `gnirehtet.apk`) est téléchargée en HTTPS depuis la dernière release GitHub, sa taille et son **SHA-256** sont vérifiés (champ `digest` de l'API GitHub s'il existe, sinon somme publiée dans `SHA256SUMS.txt` de la release et dans le README de gnirehtet, connue de l'application pour la v2.5.1 ; sans somme, rien n'est installé), puis extraite avec la protection zip-slip dans `%LOCALAPPDATA%\AndroidMirror\gnirehtet\`. Si l'API GitHub ne répond pas, la release 2.5.1 (dernière publiée, projet en maintenance) est utilisée.
+- **Activer** lance `gnirehtet run <serial>` (options `-d` DNS et `-r` routes si renseignées) dans une console cachée, avec l'adb de l'application (variable `ADB`) et l'APK téléchargé (`GNIREHTET_APK`). Sa sortie est dans le journal (préfixe `gnirehtet:`). L'état est affiché dans la carte (Démarrage…, Actif · Pixel 7, En attente) et dans la barre d'état (**Internet partagé**, cliquable).
+- **Premier lancement** : gnirehtet installe son application sur le téléphone (`adb install`) et Android demande **d'autoriser une connexion VPN** : touchez OK. Pendant le partage, une **icône de clé** est affichée dans la barre d'état du téléphone. Si aucun client ne se connecte en 30 s, un message propose la cause probable (autorisation VPN refusée, autre VPN actif).
+- **USB uniquement** : le bouton est grisé pour un appareil connecté en Wi-Fi. Android 5.0 minimum. IPv4 seulement (TCP et UDP).
+- **Pare-feu** : le relais écoute sur `127.0.0.1:31416` (accès local) ; si le pare-feu Windows demande une autorisation pour gnirehtet, acceptez-la.
+- **Arrêt** : **Désactiver** envoie Ctrl+C à gnirehtet, qui retire lui-même le VPN du téléphone (`gnirehtet stop` est lancé en plus si l'arrêt n'est pas propre ou si gnirehtet se ferme seul). Arrêt automatique à la fermeture de l'application, au débranchement du téléphone, avant l'installation/mise à jour de scrcpy (adb.exe remplacé) et avant le mode OTG (adb arrêté). Après **Redémarrer ADB**, `gnirehtet tunnel` rétablit le tunnel.
+- **Options** : serveurs DNS (`-d`, défaut 8.8.8.8) et routes (`-r`, défaut tout le trafic `0.0.0.0/0`, ex. `192.168.0.0/16` pour ne router que le réseau de l'entreprise), réglages du PC enregistrés dans `config.ini` (`tether_dns`, `tether_routes`).
+- **Erreurs reconnues** (Diagnostic) : port 31416 déjà utilisé (autre gnirehtet), application non installée sur le téléphone (installation refusée, « Installer via USB »), autorisation VPN refusée, Android trop ancien.
 
 ## Raccourcis
 
@@ -207,6 +222,8 @@ src/android_mirror/            package de l'application
   win32.py                     constantes Win32, fenêtres d'un processus, envoi de touches (PostMessage)
   updater.py, process.py       mise à jour de scrcpy, lancement/arrêt propre
   diagnostics.py               erreurs connues et solutions
+  reverse_tethering.py         partage de connexion (gnirehtet) : release, SHA-256, commandes, sortie
+  ui_tethering.py              carte « Partage de connexion internet (USB) », indicateur, arrêt propre
 src/CREER_EXE_PORTABLE.bat     build de l'exe (PyInstaller)
 tools/make_version_file.py     métadonnées de l'exe (--version-file) depuis __version__
 tests/                         tests pytest
@@ -221,3 +238,5 @@ Les données ne sont pas dans le dépôt : voir [Où sont les données ?](#où-s
 ## Crédits
 
 Le miroir est assuré par [scrcpy](https://github.com/Genymobile/scrcpy) (Genymobile, licence Apache 2.0), téléchargé séparément par l'application.
+
+Le partage de connexion utilise [gnirehtet](https://github.com/Genymobile/gnirehtet) (Copyright © 2017 Genymobile, [licence Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0)), téléchargé séparément à la demande depuis ses releases GitHub et non modifié.

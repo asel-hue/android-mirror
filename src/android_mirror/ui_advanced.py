@@ -792,6 +792,9 @@ class AdvancedMixin:
             return
         if self._embedded_mirror_running():
             self.stop_embedded_scrcpy(quiet=True)
+        if getattr(self, 'tether_running', lambda: False)():
+            # scrcpy --otg arrete le serveur adb : le tunnel du partage serait coupe
+            self.stop_tethering(reason="arrêté pour le mode OTG (ADB arrêté)", wait=True)
         self.log(f"Lancement OTG : {subprocess.list2cmdline(cmd)}", 'info')
         try:
             self.otg_process = self.spawn_scrcpy(cmd)

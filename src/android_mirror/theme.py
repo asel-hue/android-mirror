@@ -445,7 +445,9 @@ ICONS = {'play': '\ue768', 'stop': '\ue71a', 'rec': '\ue7c8', 'capture': '\ue722
          'play_pause': '\ue768', 'tv': '\ue7f4',
          # Cam\u00e9ra (lampe, zoom), application dans sa fen\u00eatre, cartes repliables
          'torch': '\ue754', 'zoom_in': '\ue8a3', 'zoom_out': '\ue71f',
-         'app_window': '\ue8a7', 'chevron_down': '\ue70d', 'chevron_right': '\ue76c'}
+         'app_window': '\ue8a7', 'chevron_down': '\ue70d', 'chevron_right': '\ue76c',
+         # Partage de connexion (globe)
+         'globe': '\ue774'}
 
 
 class Tooltip:

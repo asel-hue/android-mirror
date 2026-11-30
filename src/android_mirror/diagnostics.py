@@ -101,6 +101,70 @@ ERROR_SOLUTIONS = {
             "3. Avec UHID : configurez une fois la disposition du clavier physique (MOD+K)"
         ]
     },
+    # --- Partage de connexion (gnirehtet) ---
+    "gnirehtet port": {
+        "description": "Partage de connexion : port 31416 déjà utilisé",
+        "causes": [
+            "Un autre gnirehtet (lancé à la main ou par une autre application) tourne déjà",
+            "Un autre programme utilise le port 31416 du PC"
+        ],
+        "solutions": [
+            "1. Fermez les autres fenêtres gnirehtet (ou gnirehtet-run.cmd)",
+            "2. Gestionnaire des tâches › Détails : terminez gnirehtet.exe s'il reste",
+            "3. Réactivez le partage dans Configuration › Partage de connexion internet"
+        ]
+    },
+    "gnirehtet apk": {
+        "description": "Partage de connexion : application gnirehtet non installée sur le téléphone",
+        "causes": [
+            "L'installation de gnirehtet.apk a été refusée par le téléphone",
+            "« Installer via USB » est désactivé (Xiaomi, Oppo…) ou une confirmation n'a pas "
+            "été acceptée",
+            "Espace de stockage insuffisant"
+        ],
+        "solutions": [
+            "1. Déverrouillez le téléphone et acceptez l'installation si une demande s'affiche",
+            "2. Options pour les développeurs : activez « Installer via USB » si l'option existe",
+            "3. Réessayez ; ou installez l'APK à la main : Configuration › Installer un APK… "
+            "(gnirehtet.apk du dossier gnirehtet)"
+        ]
+    },
+    "gnirehtet vpn": {
+        "description": "Partage de connexion : le téléphone ne se connecte pas (autorisation VPN)",
+        "causes": [
+            "La demande « Gnirehtet souhaite configurer une connexion VPN » a été refusée "
+            "ou attend une réponse",
+            "Un autre VPN est actif sur le téléphone (un seul VPN à la fois)",
+            "« VPN permanent » d'une autre application bloque gnirehtet"
+        ],
+        "solutions": [
+            "1. Déverrouillez le téléphone et touchez OK sur la demande de connexion VPN",
+            "2. Désactivez l'autre VPN (Paramètres › Réseau › VPN)",
+            "3. Désactivez puis réactivez le partage (la demande s'affiche de nouveau)",
+            "4. Une icône de clé dans la barre d'état indique que le partage est actif"
+        ]
+    },
+    "gnirehtet start": {
+        "description": "Partage de connexion : le téléphone n'a pas pu être configuré",
+        "causes": [
+            "Le téléphone a été débranché ou verrouillé pendant le démarrage",
+            "ADB a été redémarré ou n'a pas répondu"
+        ],
+        "solutions": [
+            "1. Vérifiez le câble USB et déverrouillez le téléphone",
+            "2. Désactivez puis réactivez le partage de connexion",
+            "3. Si besoin : Configuration › Redémarrer ADB, puis réactivez le partage"
+        ]
+    },
+    "gnirehtet android": {
+        "description": "Partage de connexion : Android trop ancien",
+        "causes": [
+            "gnirehtet nécessite Android 5.0 (API 21) ou plus"
+        ],
+        "solutions": [
+            "1. Utilisez un téléphone sous Android 5.0 ou plus récent"
+        ]
+    },
     "error": {
         "description": "Erreur générique",
         "causes": [
@@ -117,6 +181,17 @@ ERROR_SOLUTIONS = {
 
 # Messages reels de scrcpy/adb -> cle de ERROR_SOLUTIONS
 ERROR_ALIASES = (
+    # gnirehtet (lignes du journal préfixées « gnirehtet: », voir reverse_tethering.py) :
+    # avant les alias génériques (« device not found »…)
+    ("os error 10048", "gnirehtet port"),
+    ("address already in use", "gnirehtet port"),
+    ("une seule utilisation de chaque adresse de socket", "gnirehtet port"),
+    ("install_failed_older_sdk", "gnirehtet android"),
+    ("gnirehtet: aucun client connecté", "gnirehtet vpn"),
+    ('"install", "-r"', "gnirehtet apk"),     # Cannot start client: Command "adb" [... "install", "-r", ...]
+    ("install_failed", "gnirehtet apk"),
+    ("failed to install", "gnirehtet apk"),
+    ("cannot start client", "gnirehtet start"),
     ("could not find any adb device", "no devices"),
     ("no devices/emulators found", "no devices"),
     ("device not found", "no devices"),

@@ -11,8 +11,10 @@ import time
 from .win32 import user32
 
 
-def popen_scrcpy(cmd, cwd, own_console=False, icon_png=None):
-    """Lance scrcpy, sortie (stdout+stderr) en pipe texte a lire ligne a ligne.
+def popen_scrcpy(cmd, cwd, own_console=False, icon_png=None, env=None, errors='replace'):
+    """Lance scrcpy (ou gnirehtet), sortie (stdout+stderr) en pipe texte a lire ligne a ligne.
+    env : environnement complet (defaut : celui de l'application) ; errors : decodage UTF-8
+    ('surrogateescape' pour gnirehtet : voir reverse_tethering.decode_line).
     own_console=True : console propre mais cachee (au lieu de CREATE_NO_WINDOW), necessaire
     pour pouvoir lui envoyer Ctrl+C et l'arreter proprement (enregistrement finalise)."""
     startupinfo = None
@@ -31,7 +33,7 @@ def popen_scrcpy(cmd, cwd, own_console=False, icon_png=None):
             pass
     else:
         flags = 0x08000000  # CREATE_NO_WINDOW : pas de console
-    env = os.environ.copy()
+    env = dict(os.environ if env is None else env)
     if icon_png and os.path.exists(icon_png):
         env['SCRCPY_ICON_PATH'] = icon_png  # fenetre scrcpy separee = icone de l'app (barre des taches)
     return subprocess.Popen(
@@ -43,7 +45,7 @@ def popen_scrcpy(cmd, cwd, own_console=False, icon_png=None):
         stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
-        text=True, encoding='utf-8', errors='replace', bufsize=1
+        text=True, encoding='utf-8', errors=errors, bufsize=1
     )
 
 

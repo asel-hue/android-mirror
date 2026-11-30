@@ -219,7 +219,10 @@ class UpdatesMixin:
 
     def _stop_scrcpy_processes(self, folder):
         """Arrete scrcpy/adb lances depuis `folder` (sinon Windows verrouille les fichiers).
-        N'affecte pas les autres installations de scrcpy/adb du systeme. Appele depuis un thread."""
+        N'affecte pas les autres installations de scrcpy/adb du systeme. Appele depuis un thread.
+        Le partage de connexion (gnirehtet, qui utilise cet adb) est arrete d'abord."""
+        if hasattr(self, 'stop_tethering_blocking'):
+            self.stop_tethering_blocking("arrêté pour la mise à jour de scrcpy (ADB remplacé)")
         if hasattr(self, 'scrcpy_process') and self.scrcpy_process:
             try:
                 self.scrcpy_process.terminate()
