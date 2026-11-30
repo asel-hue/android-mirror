@@ -83,3 +83,102 @@ def post_key_messages(hwnd, messages):
                                    ctypes.c_size_t(wparam), ctypes.c_ssize_t(lparam)):
             ok = False
     return ok
+
+
+# --- Fenetre scrcpy integree : taille et focus clavier -------------------------------
+
+RDW_INVALIDATE, RDW_ERASE, RDW_ALLCHILDREN, RDW_UPDATENOW, RDW_FRAME = 0x1, 0x4, 0x80, 0x100, 0x400
+
+
+class RECT(ctypes.Structure):
+    _fields_ = [('left', ctypes.c_long), ('top', ctypes.c_long),
+                ('right', ctypes.c_long), ('bottom', ctypes.c_long)]
+
+
+class GUITHREADINFO(ctypes.Structure):
+    _fields_ = [('cbSize', ctypes.c_ulong), ('flags', ctypes.c_ulong),
+                ('hwndActive', ctypes.c_void_p), ('hwndFocus', ctypes.c_void_p),
+                ('hwndCapture', ctypes.c_void_p), ('hwndMenuOwner', ctypes.c_void_p),
+                ('hwndMoveSize', ctypes.c_void_p), ('hwndCaret', ctypes.c_void_p),
+                ('rcCaret', RECT)]
+
+
+def window_rect_in_parent(hwnd, parent):
+    """(x, y, largeur, hauteur) de hwnd dans les coordonnees client de parent, ou None."""
+    if not user32 or not hwnd or not parent:
+        return None
+    rect = RECT()
+    if not user32.GetWindowRect(ctypes.c_void_p(hwnd), ctypes.byref(rect)):
+        return None
+    pt = (ctypes.c_long * 2)(rect.left, rect.top)
+    user32.ScreenToClient(ctypes.c_void_p(parent), pt)
+    return pt[0], pt[1], rect.right - rect.left, rect.bottom - rect.top
+
+
+def get_parent(hwnd):
+    if not user32 or not hwnd:
+        return None
+    return user32.GetParent(ctypes.c_void_p(hwnd)) or None
+
+
+def get_style(hwnd):
+    if not user32 or not hwnd:
+        return 0
+    return user32.GetWindowLongW(ctypes.c_void_p(hwnd), GWL_STYLE) & 0xFFFFFFFF
+
+
+def move_window(hwnd, x, y, width, height):
+    if not user32 or not hwnd:
+        return False
+    return bool(user32.MoveWindow(ctypes.c_void_p(hwnd), x, y, width, height, True))
+
+
+def redraw(hwnd):
+    """Efface et redessine hwnd et ses enfants (restes d'image apres un redimensionnement)."""
+    if not user32 or not hwnd:
+        return False
+    return bool(user32.RedrawWindow(ctypes.c_void_p(hwnd), None, None,
+                                    RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN
+                                    | RDW_UPDATENOW | RDW_FRAME))
+
+
+def window_thread_id(hwnd):
+    if not user32 or not hwnd:
+        return 0
+    return user32.GetWindowThreadProcessId(ctypes.c_void_p(hwnd), None)
+
+
+def current_thread_id():
+    if sys.platform != 'win32':
+        return 0
+    return ctypes.windll.kernel32.GetCurrentThreadId()
+
+
+def focused_window(thread_id):
+    """HWND ayant le focus clavier dans le thread `thread_id` (GetGUIThreadInfo), ou None."""
+    if not user32 or not thread_id:
+        return None
+    info = GUITHREADINFO()
+    info.cbSize = ctypes.sizeof(GUITHREADINFO)
+    if not user32.GetGUIThreadInfo(ctypes.c_ulong(thread_id), ctypes.byref(info)):
+        return None
+    return info.hwndFocus
+
+
+def focus_window(hwnd):
+    """Donne le focus clavier a hwnd, meme s'il appartient a un autre thread/processus
+    (fenetre scrcpy integree) : AttachThreadInput(thread courant, thread de hwnd) +
+    SetFocus(hwnd) puis detachement. True si le focus est bien sur hwnd."""
+    if not user32 or not hwnd or not is_window(hwnd):
+        return False
+    ours = current_thread_id()
+    theirs = window_thread_id(hwnd)
+    attached = False
+    try:
+        if theirs and theirs != ours:
+            attached = bool(user32.AttachThreadInput(ctypes.c_ulong(ours), ctypes.c_ulong(theirs), True))
+        user32.SetFocus(ctypes.c_void_p(hwnd))
+    finally:
+        if attached:
+            user32.AttachThreadInput(ctypes.c_ulong(ours), ctypes.c_ulong(theirs), False)
+    return focused_window(theirs or ours) == hwnd

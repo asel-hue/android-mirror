@@ -9,7 +9,7 @@ import time
 import tkinter as tk
 from tkinter import ttk, messagebox, simpledialog
 
-from . import adb, profiles
+from . import adb, capabilities, profiles
 from .theme import Tooltip
 
 
@@ -25,6 +25,7 @@ class ProfilesMixin:
         self._applying_profile = False     # vrai pendant le chargement d'un profil
         self._serialno_pending = set()     # serials Wi-Fi dont ro.serialno est en cours
         self._wifi_connected_by_user = set()  # 'IP:port' connectés depuis le dialogue Wi-Fi
+        self._caps_probed = set()          # serials dont les caractéristiques ont été lues
         self.auto_reconnect_var = tk.BooleanVar(value=False)
         self.auto_reconnect_var.trace_add('write', lambda *a: self._on_auto_reconnect_changed())
 
@@ -103,6 +104,59 @@ class ProfilesMixin:
         if created:
             self._schedule_autosave()
         self._sync_profile_widgets()
+        if entry is not None:
+            self._probe_device_caps(entry)
+        self._on_caps_changed()
+
+    # --- Caractéristiques de l'appareil (version d'Android, TV, caméra) ---
+
+    def current_caps(self):
+        """DeviceCaps de l'appareil sélectionné (mémorisées dans son profil), ou None."""
+        profile = self.profile_store.get(self.active_profile_key)
+        return profile.caps if profile is not None else None
+
+    def _probe_device_caps(self, entry):
+        """Lit en tâche de fond (une fois par session et par appareil, lecture seule)
+        getprop + pm list features, puis mémorise le résultat dans le profil."""
+        serial = entry['serial']
+        if serial in self._caps_probed:
+            return
+        self._caps_probed.add(serial)
+
+        def done(output):
+            caps = capabilities.parse_probe(output) if output else None
+            if caps is None:
+                return
+            key = self.profile_store.key_for(entry)
+            profile = self.profile_store.get(key)
+            if profile is None:
+                return
+            changed = profile.caps != caps
+            profile.caps = caps
+            if changed:
+                self._schedule_autosave()
+                reason = capabilities.unsupported_reason(caps)
+                if reason:
+                    self.log(reason, 'error')
+                elif caps.tv:
+                    self.log(f"{profile.display_name()} : Android TV "
+                             f"({capabilities.android_label(caps.sdk)})", 'info')
+            if key == self.active_profile_key:
+                self._on_caps_changed()
+
+        self.run_command(self.adb_cmd(*capabilities.PROBE_ARGS, serial=serial),
+                         lambda r: done(r.stdout if r.returncode == 0 else None),
+                         timeout=15, on_error=lambda _err: None)
+
+    def _on_caps_changed(self):
+        """Panneau de commandes (TV / téléphone) et options grisées selon l'appareil."""
+        for name in ('_rebuild_quick_panel', '_update_source_widgets'):
+            func = getattr(self, name, None)
+            if func is not None:
+                try:
+                    func()
+                except tk.TclError:
+                    pass
 
     def _sync_profile_widgets(self):
         if not hasattr(self, 'profile_label'):

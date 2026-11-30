@@ -548,8 +548,8 @@ class DevicesMixin:
             if result.returncode == 0 and data.startswith(b'\x89PNG'):
                 with open(filename, 'wb') as f:
                     f.write(data)
-                self.log(f"Capture enregistrée : {filename}", 'success')
-                os.startfile(filename)
+                # Lien « Ouvrir » (journal + barre d'etat) plutot qu'une ouverture imposee
+                self.log(f"Capture enregistrée : {filename}", 'success', open_path=filename)
             else:
                 err = (result.stderr or b'').decode('utf-8', 'replace').strip()
                 self.log(f"Erreur lors de la capture {err}".strip(), 'error')

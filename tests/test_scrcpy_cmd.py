@@ -93,9 +93,11 @@ def test_no_audio_has_priority():
 def test_virtual_display_app_inputs_mod_on_top(help_options):
     s = defaults(new_display=True, new_display_size='1920x1080/420', start_app='+org.mozilla.firefox',
                  keyboard='uhid', mouse='aoa', shortcut_mod='lctrl', always_on_top=True)
-    args, _ = build(s, supported=help_options)
+    args, messages = build(s, supported=help_options)
+    # AOA : uniquement en mode OTG sous Windows -> UHID (avec message)
+    assert any('AOA' in m and 'OTG' in m for m, _ in messages)
     assert args == ['--serial=0A1B2C3D4E5F6G', '--video-bit-rate=8M', '--new-display=1920x1080/420',
-                    '--start-app=+org.mozilla.firefox', '--keyboard=uhid', '--mouse=aoa',
+                    '--start-app=+org.mozilla.firefox', '--keyboard=uhid', '--mouse=uhid',
                     '--shortcut-mod=lctrl', '--always-on-top']
     args, _ = build(s, supported=help_options, embedded=True)
     assert '--always-on-top' not in args

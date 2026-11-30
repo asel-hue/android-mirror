@@ -11,8 +11,10 @@ AUDIO_SOURCES = [('auto', "Par défaut"),
                  ('output', "Sortie audio (coupe le son du téléphone)"),
                  ('playback', "Lecture (le téléphone garde le son)"),
                  ('mic', "Microphone")]
+# AOA n'est pas proposé : sous Windows il ne fonctionne qu'en mode OTG (sans miroir) ; une
+# ancienne valeur 'aoa' est convertie en 'uhid' (normalize_value)
 INPUT_MODES = [('auto', "Par défaut (SDK)"), ('sdk', "SDK (API Android)"),
-               ('uhid', "UHID (HID simulé)"), ('aoa', "AOA (USB uniquement)")]
+               ('uhid', "UHID (clavier physique simulé, recommandé pour AZERTY)")]
 SHORTCUT_MODS = [('auto', "Par défaut (Alt gauche / Win gauche)"),
                  ('lalt', "Alt gauche"), ('lctrl', "Ctrl gauche"),
                  ('ralt', "Alt droit"), ('rctrl', "Ctrl droit"),
@@ -20,7 +22,7 @@ SHORTCUT_MODS = [('auto', "Par défaut (Alt gauche / Win gauche)"),
 
 # Reglages persistes dans config.ini [settings] (cle config.ini -> cle self.config)
 BOOL_SETTINGS = ['turn_screen_off', 'stay_awake', 'fullscreen', 'show_touches', 'no_audio',
-                 'new_display', 'no_control', 'always_on_top', 'record_no_window',
+                 'new_display', 'no_control', 'always_on_top',
                  'auto_check_app_update', 'quick_panel_open']
 STR_SETTINGS = ['max_size', 'bitrate', 'max_fps', 'video_source', 'camera_facing',
                 'audio_source', 'new_display_size', 'start_app', 'keyboard', 'mouse',
@@ -29,6 +31,13 @@ STR_SETTINGS = ['max_size', 'bitrate', 'max_fps', 'video_source', 'camera_facing
 _CHOICES = {'video_source': VIDEO_SOURCES, 'camera_facing': CAMERA_FACINGS,
             'audio_source': AUDIO_SOURCES, 'keyboard': INPUT_MODES,
             'mouse': INPUT_MODES, 'shortcut_mod': SHORTCUT_MODS}
+
+
+def normalize_value(key, value):
+    """Valeurs obsolètes converties : clavier / souris 'aoa' -> 'uhid'."""
+    if key in ('keyboard', 'mouse') and value == 'aoa':
+        return 'uhid'
+    return value
 
 
 def allowed_values(key):
@@ -122,7 +131,7 @@ def read_settings(config_file, base_dir, allowed=allowed_values):
                     values[key] = config.get('settings', key).strip().lower() == 'true'
             for key in STR_SETTINGS:
                 if config.has_option('settings', key):
-                    value = config.get('settings', key).strip()
+                    value = normalize_value(key, config.get('settings', key).strip())
                     ok = allowed(key)
                     if ok and value not in ok:
                         continue  # valeur inconnue : garder le defaut

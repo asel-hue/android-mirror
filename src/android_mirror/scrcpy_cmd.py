@@ -3,6 +3,8 @@
 
 import re
 
+from . import capabilities
+
 # Options qui necessitent le controle de l'appareil (refusees en lecture seule / camera)
 NEEDS_CONTROL = ('--turn-screen-off', '--stay-awake', '--show-touches', '--start-app',
                  '--keyboard', '--mouse')
@@ -25,15 +27,15 @@ def is_option_supported(arg, supported_options):
 
 
 def build_scrcpy_command(scrcpy_exe, settings, serial=None, extra_args=None, embedded=False,
-                         supported_options=None, version=''):
+                         supported_options=None, version='', caps=None):
     """Construit la commande scrcpy (liste d'arguments, jamais de split sur des chemins).
 
     `settings` : {cle: valeur} avec les cles de ScrcpyGUI.config (valeurs Python).
-    N'ajoute une option que si la version installee la supporte.
+    N'ajoute une option que si la version installee la supporte. `caps` (DeviceCaps ou
+    None) : options adaptees a la version d'Android de l'appareil (capabilities.adapt_settings).
     Retourne (cmd, messages) ; messages = [(texte, niveau)] a journaliser dans l'ordre."""
     args = []
-    messages = []
-    cfg = settings
+    cfg, messages = capabilities.adapt_settings(settings, caps)
 
     if serial:
         args.append(f"--serial={serial}")
@@ -104,7 +106,7 @@ def build_scrcpy_command(scrcpy_exe, settings, serial=None, extra_args=None, emb
 
     for key, opt in (('keyboard', '--keyboard'), ('mouse', '--mouse')):
         mode = cfg[key]
-        if mode in ('sdk', 'uhid', 'aoa'):
+        if mode in ('sdk', 'uhid'):
             args.append(f"{opt}={mode}")
 
     mod = cfg['shortcut_mod']

@@ -5,7 +5,7 @@ import os
 import tkinter as tk
 from tkinter import ttk, filedialog
 
-from . import __version__, quickactions
+from . import __version__, capabilities, quickactions
 from .install import APP_NAME
 from .theme import COLORS, ICONS, Tooltip, style_log_tags
 from .updater import GITHUB_RELEASES_URL
@@ -173,22 +173,29 @@ class TabsMixin:
         source_frame = self.create_card(scrollable_frame, "Source vidéo et audio")
         src_grid = self._form_grid(source_frame)
         radios = ttk.Frame(src_grid, style='CardBody.TFrame')
+        self._gated = {}  # option -> [(widget, Tooltip, etat actif)] grises selon l'appareil
         for i, (value, label) in enumerate(self.VIDEO_SOURCES):
-            ttk.Radiobutton(radios, text=label, value=value,
-                            variable=self.config['video_source']).pack(
-                side=tk.LEFT, padx=(px(16) if i else 0, 0))
+            radio = ttk.Radiobutton(radios, text=label, value=value,
+                                    variable=self.config['video_source'])
+            radio.pack(side=tk.LEFT, padx=(px(16) if i else 0, 0))
+            if value == 'camera':
+                self._gated['camera'] = [(radio, Tooltip(radio, ''), 'normal')]
         self._form_row(src_grid, 0, "Vidéo", radios)
         self.camera_facing_combo = self._make_choice(src_grid, 'camera_facing', self.CAMERA_FACINGS, 14)
         self._form_row(src_grid, 1, "Caméra", self.camera_facing_combo)
         self.audio_source_combo = self._make_choice(src_grid, 'audio_source', self.AUDIO_SOURCES, 36)
         self._form_row(src_grid, 2, "Audio", self.audio_source_combo, last=True)
+        self._gated['audio'] = [(self.audio_source_combo, Tooltip(self.audio_source_combo, ''),
+                                 'readonly')]
         self._muted(source_frame, "La caméra nécessite Android 12 ou plus. « Sans audio » "
                                   "(Affichage et qualité) désactive l’audio.", pady=(px(12), 0))
 
         # === Ecran virtuel et application ===
         vd_frame = self.create_card(scrollable_frame, "Écran virtuel et application")
-        ttk.Checkbutton(vd_frame, text="Créer un écran virtuel",
-                        variable=self.config['new_display']).pack(anchor='w', pady=(0, px(8)))
+        vd_check = ttk.Checkbutton(vd_frame, text="Créer un écran virtuel",
+                                   variable=self.config['new_display'])
+        vd_check.pack(anchor='w', pady=(0, px(8)))
+        self._gated['new_display'] = [(vd_check, Tooltip(vd_check, ''), 'normal')]
         vd_grid = self._form_grid(vd_frame)
         self.new_display_entry = ttk.Entry(vd_grid, textvariable=self.config['new_display_size'], width=22)
         self._form_row(vd_grid, 0, "Résolution (facultative)", self.new_display_entry)
@@ -202,9 +209,10 @@ class TabsMixin:
         input_frame = self.create_card(scrollable_frame, "Clavier, souris et fenêtre")
         self.readonly_badge = ttk.Label(input_frame.header, text="Lecture seule", style='Card.Badge.TLabel')
         in_grid = self._form_grid(input_frame)
-        self.keyboard_combo = self._make_choice(in_grid, 'keyboard', self.INPUT_MODES, 26)
+        self.keyboard_combo = self._make_choice(in_grid, 'keyboard', self.INPUT_MODES, 44)
         self._form_row(in_grid, 0, "Clavier", self.keyboard_combo)
-        self.mouse_combo = self._make_choice(in_grid, 'mouse', self.INPUT_MODES, 26)
+        self.keyboard_tip = Tooltip(self.keyboard_combo, '')
+        self.mouse_combo = self._make_choice(in_grid, 'mouse', self.INPUT_MODES, 44)
         self._form_row(in_grid, 1, "Souris", self.mouse_combo)
         self._form_row(in_grid, 2, "Touche de raccourci (MOD)",
                        self._make_choice(in_grid, 'shortcut_mod', self.SHORTCUT_MODS, 36))
@@ -214,13 +222,16 @@ class TabsMixin:
         ttk.Checkbutton(in_grid, text="Toujours au premier plan (fenêtre séparée)",
                         variable=self.config['always_on_top']).grid(
             row=4, column=0, columnspan=2, sticky='w')
-        self._muted(input_frame, "UHID/AOA : configurez une fois la disposition du clavier physique sur le "
-                                 "téléphone (MOD+K). AOA ne fonctionne qu’en USB.", pady=(px(8), 0))
+        self._muted(input_frame, "Clavier UHID recommandé (accents et AZERTY corrects) : configurez une "
+                                 "fois la disposition du clavier physique sur le téléphone (MOD+K). "
+                                 "AOA n’est pas proposé : sous Windows il ne fonctionne qu’en mode "
+                                 "OTG, sans miroir.", pady=(px(8), 0))
 
         # Griser les champs camera / ecran virtuel / entrees selon les choix
         self.config['video_source'].trace_add('write', lambda *a: self._update_source_widgets())
         self.config['new_display'].trace_add('write', lambda *a: self._update_source_widgets())
         self.config['no_control'].trace_add('write', lambda *a: self._update_source_widgets())
+        self.config['no_audio'].trace_add('write', lambda *a: self._update_source_widgets())
         self._update_source_widgets()
 
         # === Affichage et qualite ===
@@ -267,9 +278,9 @@ class TabsMixin:
         self._form_row(rec_grid, 2, "Format",
                        ttk.Combobox(rec_grid, textvariable=self.record_format, values=['MP4', 'MKV'],
                                     state='readonly', width=8))
-        ttk.Checkbutton(rec_grid, text="Enregistrer sans afficher (pas de fenêtre)",
-                        variable=self.config['record_no_window']).grid(
-            row=3, column=0, columnspan=2, sticky='w')
+        self._muted(record_frame, "Pendant un miroir dans l’application, l’enregistrement le relance "
+                                  "avec enregistrement (courte reconnexion) ; sans miroir, il se fait "
+                                  "en arrière-plan, sans fenêtre.", pady=(px(8), 0))
 
         record_btn_frame = ttk.Frame(record_frame, style='CardBody.TFrame')
         record_btn_frame.pack(fill=tk.X, pady=(px(12), 0))
@@ -403,6 +414,13 @@ class TabsMixin:
              "Agissent sur le téléphone sélectionné (aussi via la barre de droite de l’onglet "
              "Écran). Sans effet quand le curseur est dans un champ de saisie.",
              [(a.app_key[1], a.label) for a in quickactions.ACTIONS if a.app_key]),
+            ("Clavier et miroir intégré",
+             "Les touches vont soit au téléphone, soit à Android Mirror (raccourcis ci-dessus). "
+             "Android TV : le panneau de droite devient une télécommande (flèches, OK, Menu, "
+             "Lecture/Pause).", [
+                ("Clic dans le miroir", "Le clavier du PC écrit sur le téléphone"),
+                ("Clic ailleurs dans l’app", "Le clavier revient à Android Mirror"),
+                ("Onglet Écran", "Rend le clavier au miroir s’il est affiché")]),
             ("Dans la fenêtre scrcpy · Navigation",
              "MOD = Alt gauche ou Win gauche par défaut, modifiable dans "
              "Configuration › Clavier, souris et fenêtre.", [
@@ -516,9 +534,12 @@ class TabsMixin:
             btn.pack(side=tk.LEFT, padx=(0, px(4)))
             return btn, Tooltip(btn, tip)
 
-        icon_button(ICONS['capture'], "Capture d’écran", self.take_screenshot)
+        icon_button(ICONS['capture'], "Capture d’écran du téléphone (enregistrée sur le PC)",
+                    self.take_screenshot)
         self.toolbar_rec_btn, self.toolbar_rec_tip = icon_button(
             ICONS['rec'], "Enregistrer l’écran", self._toggle_recording)
+        self.media_btn, _tip = icon_button(ICONS['folder'], "Ouvrir les captures et enregistrements",
+                                           lambda: self.open_media_folders(self.media_btn))
         icon_button(ICONS['apk'], f"Installer un APK… ({self.DROP_HINT.lower()})", self.install_apk)
         icon_button(ICONS['upload'], "Envoyer un fichier… (ou glissez-le sur la fenêtre)",
                     self.push_files)
@@ -621,6 +642,31 @@ class TabsMixin:
                 state='normal' if (self.config['new_display'].get() and not camera) else 'disabled')
         except (AttributeError, tk.TclError):
             pass
+        # Options indisponibles sur l'appareil selectionne (version d'Android) : grisees,
+        # infobulle « Necessite Android X » (voir capabilities.feature_gates)
+        caps = self.current_caps() if hasattr(self, 'current_caps') else None
+        gates = capabilities.feature_gates(caps)
+        for option, widgets in getattr(self, '_gated', {}).items():
+            ok, reason = gates[option]
+            if option == 'audio' and self.config['no_audio'].get():
+                ok, reason = False, "« Sans audio » est coché (Affichage et qualité)"
+            for widget, tip, active in widgets:
+                try:
+                    widget.config(state=active if ok else 'disabled')
+                except tk.TclError:
+                    pass
+                tip.text = reason or ''
+        try:
+            self.new_display_entry.config(state='normal' if (
+                self.config['new_display'].get() and self.config['video_source'].get() != 'camera'
+                and gates['new_display'][0]) else 'disabled')
+        except (AttributeError, tk.TclError):
+            pass
+        if hasattr(self, 'keyboard_tip'):
+            tip = "UHID recommandé : simule un clavier physique (accents, AZERTY)."
+            if not gates['uhid'][0]:
+                tip += f"\nUHID indisponible sur cet appareil ({gates['uhid'][1]}) : SDK utilisé."
+            self.keyboard_tip.text = tip
         # Lecture seule : clavier/souris sans effet -> grises + badge a cote du titre
         try:
             read_only = self.config['no_control'].get()

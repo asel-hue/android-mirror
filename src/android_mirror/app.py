@@ -9,6 +9,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from datetime import datetime
 
+from . import capabilities
 from . import config as cfgfile
 from . import paths
 from . import migration, updater
@@ -120,8 +121,6 @@ class ScrcpyGUI(TabsMixin, ProfilesMixin, DevicesMixin, MirrorMixin, EmbedMixin,
             'no_control': tk.BooleanVar(value=False),
             'always_on_top': tk.BooleanVar(value=False),
             'shortcut_mod': tk.StringVar(value='auto'),
-            # Enregistrement
-            'record_no_window': tk.BooleanVar(value=False),
             # Mise a jour de l'application : verification automatique (24 h, exe uniquement)
             'auto_check_app_update': tk.BooleanVar(value=True),
             # Panneau de commandes rapides de l'onglet Ecran deplie
@@ -141,6 +140,11 @@ class ScrcpyGUI(TabsMixin, ProfilesMixin, DevicesMixin, MirrorMixin, EmbedMixin,
         self.record_file = None
         self.record_start_time = None
         self._record_stopping = False
+        self._record_embedded = False   # enregistrement fait par le miroir integre
+        self._record_relaunch = False   # relancer le miroir sans --record a la fin
+        self._mirror_focused = False    # focus clavier donne a la fenetre scrcpy integree
+        self._embed_watch_job = None
+        self._focus_hook = None
         self._autosave_job = None
         self._config_loaded = False
         # Etat de l'interface (presentation uniquement)
@@ -332,6 +336,10 @@ class ScrcpyGUI(TabsMixin, ProfilesMixin, DevicesMixin, MirrorMixin, EmbedMixin,
         self.log_toggle_btn = ttk.Button(bar, text="Journal", style='Status.Ghost.TButton',
                                          command=self.toggle_log)
         self.log_toggle_btn.pack(side=tk.RIGHT)
+        # Lien discret « Ouvrir » vers la derniere capture / le dernier enregistrement
+        self.status_open_btn = ttk.Button(bar, text="Ouvrir", style='Status.Ghost.TButton')
+        self.status_open_tip = Tooltip(self.status_open_btn, "")
+        self._status_open_job = None
         # Dernier message du journal (extensible, compresse en premier)
         self.status_msg = ttk.Label(bar, text="", style='Status.Muted.TLabel', anchor='w')
         self.status_msg.pack(side=tk.LEFT, fill=tk.X, expand=True)
@@ -482,6 +490,17 @@ class ScrcpyGUI(TabsMixin, ProfilesMixin, DevicesMixin, MirrorMixin, EmbedMixin,
             return ('noscrcpy', ICONS['update'], "scrcpy n’est pas installé",
                     "Android Mirror a besoin de scrcpy pour afficher l’écran du téléphone.",
                     [("Installer scrcpy", 'Accent.TButton', self.install_scrcpy_from_banner)], False)
+        caps = self.current_caps() if entry and entry['state'] == 'device' else None
+        reason = capabilities.unsupported_reason(caps)
+        if reason:
+            return ('unsupported:' + name, ICONS['error'], f"{name} n’est pas compatible", reason,
+                    [], False)
+        if caps is not None and caps.tv:
+            return ('ready-tv:' + name, ICONS['tv'], f"{name} (Android TV) est prêt",
+                    "Affichez l’écran du téléviseur ici ou dans une fenêtre séparée ; "
+                    "la télécommande est à droite.",
+                    [launch, ("Fenêtre séparée", 'Placeholder.Ghost.TButton',
+                              lambda: self.launch_scrcpy(embedded=False))], False)
         if entry and entry['state'] == 'device':
             return ('ready:' + name, ICONS['phone'], f"{name} est prêt",
                     "Affichez l’écran du téléphone ici ou dans une fenêtre séparée.",
@@ -738,7 +757,12 @@ class ScrcpyGUI(TabsMixin, ProfilesMixin, DevicesMixin, MirrorMixin, EmbedMixin,
     
     def on_closing(self):
         """Gestion de la fermeture de la fenetre"""
-        if self.is_recording():
+        if self.is_recording() and getattr(self, '_record_embedded', False):
+            # Enregistrement dans le miroir integre : sa fenetre disparait avec l'application,
+            # il ne peut pas continuer -> toujours finalise proprement
+            proc, self.record_process = self.record_process, None
+            self._graceful_stop(proc)
+        elif self.is_recording():
             if messagebox.askyesno("Enregistrement en cours",
                                    "Un enregistrement est en cours.\n\n"
                                    "L’arrêter proprement (fichier finalisé) avant de quitter ?\n"
@@ -756,6 +780,8 @@ class ScrcpyGUI(TabsMixin, ProfilesMixin, DevicesMixin, MirrorMixin, EmbedMixin,
         # Ne pas laisser un scrcpy orphelin (ecran du telephone reste eteint)
         self.stop_embedded_scrcpy(quiet=True)
         self.teardown_file_drop()       # procedure de fenetre d'origine restauree
+        if self._focus_hook is not None:
+            self._focus_hook.uninstall()
         self._cancel_pending_after()
         self.root.destroy()
 
@@ -773,12 +799,27 @@ class ScrcpyGUI(TabsMixin, ProfilesMixin, DevicesMixin, MirrorMixin, EmbedMixin,
             except tk.TclError:
                 pass
 
-    def log(self, message, level='info'):
-        """Ajoute un message au journal (tiroir) et a la barre d'etat"""
+    def log(self, message, level='info', open_path=None):
+        """Ajoute un message au journal (tiroir) et a la barre d'etat.
+        open_path : fichier (capture, enregistrement) -> liens « Ouvrir » / « Afficher dans le
+        dossier » dans le journal et bouton « Ouvrir » discret dans la barre d'etat (20 s)."""
         timestamp = datetime.now().strftime("%H:%M:%S")
         self.status_text.configure(state='normal')
         self.status_text.insert(tk.END, f"{timestamp}  ", 'time')
-        self.status_text.insert(tk.END, f"{message}\n", level)
+        if open_path:
+            self._log_links = getattr(self, '_log_links', 0) + 1
+            tag = f"link{self._log_links}"
+            self.status_text.insert(tk.END, f"{message}  ", level)
+            self.status_text.insert(tk.END, "Ouvrir", ('link', tag))
+            self.status_text.insert(tk.END, "  ", level)
+            self.status_text.insert(tk.END, "Afficher dans le dossier", ('link', tag + 'd'))
+            self.status_text.insert(tk.END, "\n", level)
+            self.status_text.tag_bind(tag, '<Button-1>', lambda e, p=open_path: self.open_path(p))
+            self.status_text.tag_bind(tag + 'd', '<Button-1>',
+                                      lambda e, p=open_path: self.open_path(p, select=True))
+            self._show_status_open(open_path)
+        else:
+            self.status_text.insert(tk.END, f"{message}\n", level)
         self.status_text.see(tk.END)
         self.status_text.configure(state='disabled')
 
@@ -796,6 +837,76 @@ class ScrcpyGUI(TabsMixin, ProfilesMixin, DevicesMixin, MirrorMixin, EmbedMixin,
 
         # Analyser le message pour détecter les erreurs
         self.analyze_for_errors(message)
+
+    def _show_status_open(self, path):
+        btn = getattr(self, 'status_open_btn', None)
+        if btn is None:
+            return
+        btn.configure(command=lambda: self.open_path(path))
+        self.status_open_tip.text = f"Ouvrir {os.path.basename(path)}"
+        if not btn.winfo_manager():
+            btn.pack(side=tk.RIGHT, padx=(self.px(4), 0), before=self.log_toggle_btn)
+        if self._status_open_job:
+            try:
+                self.root.after_cancel(self._status_open_job)
+            except Exception:
+                pass
+        self._status_open_job = self.root.after(20000, self._hide_status_open)
+
+    def _hide_status_open(self):
+        self._status_open_job = None
+        try:
+            self.status_open_btn.pack_forget()
+        except tk.TclError:
+            pass
+
+    def open_path(self, path, select=False):
+        """Ouvre un fichier ou dossier (Explorateur) ; select=True : dossier, fichier selectionne."""
+        try:
+            if select and os.path.exists(path):
+                import subprocess
+                subprocess.Popen(['explorer', '/select,', os.path.normpath(path)])
+            else:
+                os.startfile(path)
+        except OSError as e:
+            self.log(f"Impossible d’ouvrir {path} : {e}", 'error')
+
+    def media_folders(self):
+        """[(libelle, dossier)] des captures et enregistrements (un seul s'ils sont confondus)."""
+        shots = self.config['screenshot_path'].get() or self.screenshots_dir
+        videos = self.config['record_path'].get() or self.recordings_dir
+        if os.path.normcase(os.path.abspath(shots)) == os.path.normcase(os.path.abspath(videos)):
+            return [("Captures et enregistrements", shots)]
+        return [("Captures d’écran", shots), ("Enregistrements vidéo", videos)]
+
+    def open_media_folders(self, anchor=None):
+        """Ouvre le dossier des captures/enregistrements, ou propose les deux (menu)."""
+        folders = self.media_folders()
+
+        def open_dir(path):
+            try:
+                os.makedirs(path, exist_ok=True)
+            except OSError as e:
+                self.log(f"Dossier inaccessible : {e}", 'error')
+                return
+            self.open_path(path)
+
+        if len(folders) == 1:
+            open_dir(folders[0][1])
+            return
+        menu = tk.Menu(self.root, tearoff=0)
+        for label, path in folders:
+            menu.add_command(label=f"{label}  ({self._short_path(path, 50)})",
+                             command=lambda p=path: open_dir(p))
+        self._media_menu = menu
+        try:
+            if anchor is not None:
+                x, y = anchor.winfo_rootx(), anchor.winfo_rooty() + anchor.winfo_height()
+            else:
+                x, y = self.root.winfo_pointerx(), self.root.winfo_pointery()
+            menu.tk_popup(x, y)
+        finally:
+            menu.grab_release()
 
     def migrate_old_config(self):
         """Migre l'ancien format de config vers le nouveau format INI"""

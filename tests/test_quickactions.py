@@ -21,11 +21,10 @@ def cmd_of(action_id, scrcpy_dir='C:\\nulle-part'):
 @pytest.mark.parametrize('action_id, tail', [
     ('home', ['shell', 'input', 'keyevent', '3']),
     ('back', ['shell', 'input', 'keyevent', '4']),
-    ('recents', ['shell', 'input', 'keyevent', '187']),
+    ('recents', ['shell', 'input', 'keyevent', '187']),   # appareil inconnu
     ('power', ['shell', 'input', 'keyevent', '26']),
     ('volume_up', ['shell', 'input', 'keyevent', '24']),
     ('volume_down', ['shell', 'input', 'keyevent', '25']),
-    ('mute', ['shell', 'input', 'keyevent', '164']),
     ('notifications', ['shell', 'cmd', 'statusbar', 'expand-notifications']),
     ('quick_settings', ['shell', 'cmd', 'statusbar', 'expand-settings']),
     ('collapse', ['shell', 'cmd', 'statusbar', 'collapse']),
@@ -43,11 +42,13 @@ def test_table_is_consistent():
     from android_mirror.theme import ICONS
     ids = [a.id for a in qa.ACTIONS]
     assert len(ids) == len(set(ids)) == 15
-    for a in qa.ACTIONS:
+    tv_ids = [a.id for a in qa.TV_ACTIONS]
+    assert len(tv_ids) == len(set(tv_ids)) == 15
+    for a in qa.ACTIONS + qa.TV_ACTIONS:
         assert a.icon in ICONS, a.id
         assert a.label
-        assert a.kind in ('key', 'shell', 'scrcpy', 'clipboard', 'screenshot')
-        if a.kind in ('key', 'shell'):
+        assert a.kind in ('key', 'shell', 'scrcpy', 'clipboard', 'recents', 'mute', 'open_media')
+        if a.kind in ('key', 'shell', 'recents'):
             assert qa.adb_args(a)
         else:
             assert qa.adb_args(a) is None and qa.action_command(a, '', SERIAL) is None
@@ -198,6 +199,9 @@ def test_buttons_disabled_without_device(gui):
     gui._populate_devices([])
     gui._sync_ui()
     for a in qa.ACTIONS:
+        if a.id == 'open_media':
+            assert _state(gui, a.id) == 'normal'   # dossiers du PC : toujours disponible
+            continue
         assert _state(gui, a.id) == 'disabled', a.id
     assert "Aucun appareil prêt" in gui.quick_buttons['home'][1].text
     assert "Alt+H" in gui.quick_buttons['home'][1].text and "Ctrl+H" in gui.quick_buttons['home'][1].text
@@ -206,7 +210,7 @@ def test_buttons_disabled_without_device(gui):
 def test_rotation_disabled_without_mirror(gui):
     gui._populate_devices(gui.parse_adb_devices(ADB_SAMPLE))
     gui._sync_ui()
-    for action_id in ('home', 'back', 'notifications', 'clipboard', 'screenshot', 'power'):
+    for action_id in ('home', 'back', 'notifications', 'clipboard', 'open_media', 'power'):
         assert _state(gui, action_id) == 'normal', action_id
     for action_id in ('rotate', 'screen_off', 'screen_on'):
         assert _state(gui, action_id) == 'disabled', action_id
@@ -319,11 +323,10 @@ def test_adb_actions_refused_while_scrcpy_installing(gui):
     """Installation / mise a jour de scrcpy (adb arrete, adb.exe remplace) : les commandes
     rapides via adb (boutons et Ctrl+H...) ne relancent pas adb."""
     gui._populate_devices(gui.parse_adb_devices(ADB_SAMPLE))
-    gui.take_screenshot = lambda: gui.adb_calls.append(['adb', 'screencap'])
     gui._adb_busy = True
     gui.root.clipboard_clear()
     gui.root.clipboard_append("abc")
-    for action_id in ('home', 'notifications', 'clipboard', 'screenshot'):
+    for action_id in ('home', 'notifications', 'clipboard', 'mute', 'recents'):
         gui.run_quick_action(action_id)
     pump(gui.root, lambda: False, 0.3)
     assert _adb_calls(gui) == []

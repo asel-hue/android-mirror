@@ -1,5 +1,11 @@
 # -*- coding: utf-8 -*-
-"""Lancement de scrcpy, options supportées et enregistrement (mixin de ScrcpyGUI)."""
+"""Lancement de scrcpy, options supportées et enregistrement (mixin de ScrcpyGUI).
+
+Enregistrement : pendant un miroir intégré, scrcpy est relancé dans la même zone avec
+--record (courte reconnexion), puis STOP l'arrête proprement (Ctrl+C : MP4 finalisé) et
+relance le miroir sans --record. Sans miroir intégré : enregistrement sans fenêtre
+(--no-window), indicateur REC dans la barre d'état.
+"""
 
 import os
 import subprocess
@@ -9,7 +15,7 @@ import time
 import tkinter as tk
 from datetime import datetime
 
-from . import process
+from . import capabilities, process
 from . import scrcpy_cmd
 from .paths import resource_path
 from .theme import ICONS
@@ -63,7 +69,8 @@ class MirrorMixin:
         cmd, messages = scrcpy_cmd.build_scrcpy_command(
             os.path.join(self.scrcpy_dir, "scrcpy.exe"), settings,
             serial=self.get_selected_serial(), extra_args=extra_args, embedded=embedded,
-            supported_options=self.supported_options, version=self.current_version)
+            supported_options=self.supported_options, version=self.current_version,
+            caps=self.current_caps() if hasattr(self, 'current_caps') else None)
         for text, level in messages:
             self.log(text, level)
         return cmd
@@ -102,7 +109,15 @@ class MirrorMixin:
             self._refresh_infobar()
             self.refresh_devices()
             return
+        caps = self.current_caps() if hasattr(self, 'current_caps') else None
+        reason = capabilities.unsupported_reason(caps)
+        if reason:
+            self.log(reason, 'error')
+            return
         embedded = embedded and hasattr(self, 'embed_frame')
+        if embedded and self.is_recording() and getattr(self, '_record_embedded', False):
+            self.log("Un enregistrement est en cours dans le miroir : arrêtez-le d’abord", 'warning')
+            return
         cmd = self.build_scrcpy_command(extra_args, embedded=embedded)
 
         if embedded:
@@ -126,8 +141,13 @@ class MirrorMixin:
         proc = self.record_process
         return proc is not None and proc.poll() is None
 
+    def _embedded_mirror_running(self):
+        proc = getattr(self, 'scrcpy_process', None)
+        return proc is not None and proc.poll() is None
+
     def start_recording(self, format='mp4'):
-        """Demarre l'enregistrement (un seul a la fois, arret via STOP)"""
+        """Demarre l'enregistrement (un seul a la fois, arret via STOP). Miroir integre actif :
+        relance du miroir avec --record dans la meme zone ; sinon scrcpy sans fenetre."""
         if self.is_recording():
             self.log("Un enregistrement est déjà en cours (arrêtez-le d’abord)", 'warning')
             return
@@ -142,17 +162,31 @@ class MirrorMixin:
 
         # Argument separe : le chemin peut contenir des espaces (ex. "Mes Documents")
         extra = [f"--record={filename}"]
-        if self.config['record_no_window'].get():
+        embedded = self._embedded_mirror_running() and hasattr(self, 'embed_frame')
+        if embedded:
+            cmd = self.build_scrcpy_command(extra, embedded=True)
+            self.log("Enregistrement : relance du miroir avec enregistrement "
+                     "(courte reconnexion)…", 'info')
+        else:
             extra.append("--no-window")
-        cmd = self.build_scrcpy_command(extra)
-        if "--no-window" in extra and "--no-window" not in cmd:
-            self.log("Enregistrement sans fenêtre indisponible : la fenêtre sera affichée", 'warning')
+            cmd = self.build_scrcpy_command(extra)
+            if "--no-window" not in cmd:
+                self.log("Enregistrement sans fenêtre indisponible : la fenêtre sera affichée",
+                         'warning')
         self.log(f"Enregistrement : {filename}", 'info')
         try:
-            self.record_process = self.spawn_scrcpy(cmd, own_console=True)
+            if embedded:
+                # own_console : Ctrl+C possible pour finaliser le fichier a l'arret
+                self.record_process = self.launch_scrcpy_embedded(cmd, own_console=True)
+                if self.record_process is None:
+                    return
+            else:
+                self.record_process = self.spawn_scrcpy(cmd, own_console=True)
         except Exception as e:
             self.log(f"Erreur : {e}", 'error')
             return
+        self._record_embedded = embedded
+        self._record_relaunch = False
         self.record_file = filename
         self.record_start_time = time.time()
         self._record_stopping = False
@@ -195,6 +229,9 @@ class MirrorMixin:
     def _record_finished(self, code):
         filename = self.record_file
         forced = getattr(self, '_record_forced', False)
+        relaunch = getattr(self, '_record_relaunch', False) and getattr(self, '_record_embedded', False)
+        self._record_embedded = False
+        self._record_relaunch = False
         self.record_process = None
         self.record_start_time = None
         self._record_stopping = False
@@ -205,13 +242,21 @@ class MirrorMixin:
         elif forced:
             self.log(f"scrcpy a dû être arrêté de force : le fichier peut être illisible ({filename})", 'warning')
         else:
-            self.log(f"Enregistrement terminé : {filename}", 'success')
+            self.log(f"Enregistrement terminé : {filename}", 'success', open_path=filename)
+        if relaunch:
+            self.log("Reconnexion du miroir (sans enregistrement)…", 'info')
+            self.scrcpy_process = None
+            self.scrcpy_hwnd = None
+            self.launch_scrcpy(embedded=True)
 
-    def stop_recording(self):
-        """Arret propre de l'enregistrement (finalise le MP4), dans un thread"""
+    def stop_recording(self, relaunch=True):
+        """Arret propre de l'enregistrement (finalise le MP4), dans un thread.
+        Enregistrement dans le miroir integre : relance ensuite le miroir sans --record
+        (relaunch=False : bouton Arreter du miroir, rien n'est relance)."""
         proc = self.record_process
         if not self.is_recording() or self._record_stopping:
             return
+        self._record_relaunch = relaunch
         self._record_stopping = True
         self.record_stop_btn.config(state='disabled')
         self.log("Arrêt de l’enregistrement (finalisation du fichier)…", 'info')

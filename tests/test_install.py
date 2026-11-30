@@ -3,6 +3,7 @@
 
 LOCALAPPDATA / APPDATA / Bureau sont redirigés par isolate_data (conftest) : aucun exe ni
 raccourci n'est créé dans le vrai profil."""
+import re
 import importlib.util
 import os
 import sys
@@ -179,16 +180,17 @@ def _load_make_version_file():
 
 def test_make_version_file(tmp_path):
     mvf = _load_make_version_file()
-    assert __version__ == "1.1.0"
+    assert re.fullmatch(r"\d+\.\d+\.\d+", __version__)  # version courante, quelle qu'elle soit
     assert mvf.read_version() == __version__
     assert mvf.version_tuple("1.1.0") == (1, 1, 0, 0)
     assert mvf.version_tuple("2.0.3rc1") == (2, 0, 3, 0)
     out = mvf.write(str(tmp_path / "build" / "version_info.txt"))
     with open(out, encoding='utf-8') as f:
         text = f.read()
-    for needle in ("filevers=(1, 1, 0, 0)", "prodvers=(1, 1, 0, 0)",
-                   "StringStruct('FileVersion', '1.1.0')",
-                   "StringStruct('ProductVersion', '1.1.0')",
+    vt = ", ".join(str(n) for n in mvf.version_tuple(__version__))
+    for needle in (f"filevers=({vt})", f"prodvers=({vt})",
+                   f"StringStruct('FileVersion', '{__version__}')",
+                   f"StringStruct('ProductVersion', '{__version__}')",
                    "StringStruct('FileDescription', 'Android Mirror')",
                    "StringStruct('ProductName', 'Android Mirror')",
                    "StringStruct('CompanyName', 'asel-hue')",

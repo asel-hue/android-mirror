@@ -88,6 +88,19 @@ ERROR_SOLUTIONS = {
             "4. Attendez une mise à jour de scrcpy compatible Android 16"
         ]
     },
+    "aoa otg": {
+        "description": "Clavier/souris AOA indisponibles (mode OTG uniquement)",
+        "causes": [
+            "Sous Windows, AOA ne fonctionne qu'en mode OTG (sans miroir) : le périphérique "
+            "USB est déjà ouvert par adb pendant le miroir"
+        ],
+        "solutions": [
+            "1. Configuration › Clavier, souris et fenêtre : choisissez UHID (recommandé, "
+            "accents et AZERTY corrects) ou SDK",
+            "2. Android Mirror remplace désormais AOA par UHID automatiquement",
+            "3. Avec UHID : configurez une fois la disposition du clavier physique (MOD+K)"
+        ]
+    },
     "error": {
         "description": "Erreur générique",
         "causes": [
@@ -109,6 +122,9 @@ ERROR_ALIASES = (
     ("device not found", "no devices"),
     ("device unauthorized", "unauthorized"),
     ("device offline", "offline"),
+    # « --keyboard=aoa and --mouse=aoa may only work in OTG mode » (et variantes)
+    ("may only work in otg mode", "aoa otg"),
+    ("aoa may only work", "aoa otg"),
 )
 # Lignes qui suivent une erreur deja signalee : ne pas ecraser le diagnostic precis
 ERROR_NOISE = ("server connection failed",)

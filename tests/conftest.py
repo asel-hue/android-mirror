@@ -120,6 +120,10 @@ def gui(tmp_path, monkeypatch):
     monkeypatch.setattr(ui_devices.subprocess, "run", fake_run)
     monkeypatch.setattr(G, "_resolve_wifi_serials", lambda self, entries: None)
     monkeypatch.setattr(G, "_maybe_reconnect", lambda self, entries: [])
+    # Lecture des caracteristiques (getprop / pm list features) neutralisee :
+    # test_capabilities.py la reactive (G._real_probe_device_caps)
+    G._real_probe_device_caps = G._probe_device_caps
+    monkeypatch.setattr(G, "_probe_device_caps", lambda self, entry: None)
 
     app = G(root)
     app.adb_calls = calls

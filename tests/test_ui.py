@@ -123,7 +123,6 @@ def test_recording_graceful_stop(gui, tmp_path):
     """Faux scrcpy (console cachée) qui sort en 42 sur Ctrl+C : l'arrêt doit être propre."""
     gui._populate_devices(gui.parse_adb_devices(ADB_SAMPLE))
     gui.scrcpy_dir = str(tmp_path)
-    gui.config['record_no_window'].set(True)
     gui.config['record_path'].set(str(tmp_path / 'rec dir'))
     dummy = ("import time, sys\n"
              "try:\n"

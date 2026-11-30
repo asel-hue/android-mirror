@@ -9,44 +9,78 @@ d'un raccourci MOD+touche selon la touche MOD configurée (--shortcut-mod).
 
 from collections import namedtuple
 
-from . import adb
+from . import adb, capabilities
 
 # kind : 'key' (payload = code KEYCODE_*), 'shell' (payload = arguments de `adb shell`),
 #        'scrcpy' (payload = (lettre, maj) : raccourci MOD+lettre envoyé à la fenêtre scrcpy),
-#        'clipboard', 'screenshot' (traitements dédiés de l'application)
+#        'recents' (touche dépendant de la version d'Android, voir capabilities.recents_args),
+#        'mute' (bascule muet/son du flux média, voir capabilities.mute_toggle_plan),
+#        'clipboard', 'open_media' (traitements dédiés de l'application)
 # scrcpy : raccourci équivalent dans la fenêtre scrcpy (affiché dans l'infobulle)
 # app_key : raccourci dans Android Mirror (séquence Tk, libellé) ou None
 QuickAction = namedtuple('QuickAction', 'id label icon kind payload scrcpy app_key row')
 
+_VOL_DOWN = QuickAction('volume_down', "Volume −", 'vol_down', 'key', 25, "MOD+Bas",
+                        ('<Control-Down>', "Ctrl+Bas"), 1)
+_VOL_UP = QuickAction('volume_up', "Volume +", 'vol_up', 'key', 24, "MOD+Haut",
+                      ('<Control-Up>', "Ctrl+Haut"), 1)
+_MUTE = QuickAction('mute', "Couper le son (média)", 'mute', 'mute', None, None, None, 1)
+_BACK = QuickAction('back', "Retour", 'back', 'key', 4, "MOD+B", ('<Control-b>', "Ctrl+B"), 0)
+_HOME = QuickAction('home', "Accueil", 'home', 'key', 3, "MOD+H", ('<Control-h>', "Ctrl+H"), 0)
+_POWER = QuickAction('power', "Marche/Arrêt (verrouiller l’écran)", 'power', 'key', 26, "MOD+P",
+                     ('<Control-p>', "Ctrl+P"), 3)
+_CLIPBOARD = QuickAction('clipboard', "Envoyer le presse-papiers du PC au téléphone", 'clipboard',
+                         'clipboard', None, "MOD+Maj+V", None, 4)
+_OPEN_MEDIA = QuickAction('open_media', "Ouvrir les captures et enregistrements", 'folder',
+                          'open_media', None, None, None, 4)
+
+# Téléphone / tablette. La capture d'écran est dans la barre d'outils (pas de doublon ici).
 ACTIONS = [
-    QuickAction('back', "Retour", 'back', 'key', 4, "MOD+B", ('<Control-b>', "Ctrl+B"), 0),
-    QuickAction('home', "Accueil", 'home', 'key', 3, "MOD+H", ('<Control-h>', "Ctrl+H"), 0),
-    QuickAction('recents', "Applications récentes", 'recents', 'key', 187, "MOD+S",
+    _BACK, _HOME,
+    # Le raccourci scrcpy MOD+S injecte KEYCODE_APP_SWITCH (187), sans effet sur Android 16+ :
+    # toujours adb, avec la touche adaptée à la version (capabilities.recents_keycode)
+    QuickAction('recents', "Applications récentes", 'recents', 'recents', None, None,
                 ('<Control-s>', "Ctrl+S"), 0),
-    QuickAction('volume_down', "Volume −", 'vol_down', 'key', 25, "MOD+Bas",
-                ('<Control-Down>', "Ctrl+Bas"), 1),
-    QuickAction('volume_up', "Volume +", 'vol_up', 'key', 24, "MOD+Haut",
-                ('<Control-Up>', "Ctrl+Haut"), 1),
-    QuickAction('mute', "Couper le son", 'mute', 'key', 164, None, None, 1),
+    _VOL_DOWN, _VOL_UP, _MUTE,
     QuickAction('notifications', "Ouvrir les notifications", 'notif', 'shell',
                 ('cmd', 'statusbar', 'expand-notifications'), "MOD+N", ('<Control-n>', "Ctrl+N"), 2),
     QuickAction('quick_settings', "Ouvrir les réglages rapides", 'quick_settings', 'shell',
                 ('cmd', 'statusbar', 'expand-settings'), "MOD+N ×2", None, 2),
     QuickAction('collapse', "Refermer le volet", 'collapse', 'shell',
                 ('cmd', 'statusbar', 'collapse'), "MOD+Maj+N", None, 2),
-    QuickAction('power', "Marche/Arrêt (verrouiller l’écran)", 'power', 'key', 26, "MOD+P",
-                ('<Control-p>', "Ctrl+P"), 3),
+    _POWER,
     QuickAction('screen_off', "Éteindre l’écran du téléphone (le miroir continue)", 'screen_off',
                 'scrcpy', ('O', False), "MOD+O", None, 3),
     QuickAction('screen_on', "Rallumer l’écran du téléphone", 'screen_on', 'scrcpy', ('O', True),
                 "MOD+Maj+O", None, 3),
     QuickAction('rotate', "Pivoter l’écran du téléphone", 'rotate', 'scrcpy', ('R', False),
                 "MOD+R", ('<Control-r>', "Ctrl+R"), 4),
-    QuickAction('clipboard', "Envoyer le presse-papiers du PC au téléphone", 'clipboard',
-                'clipboard', None, "MOD+Maj+V", None, 4),
-    QuickAction('screenshot', "Capture d’écran", 'capture', 'screenshot', None, None, None, 4),
+    _CLIPBOARD, _OPEN_MEDIA,
 ]
-BY_ID = {a.id: a for a in ACTIONS}
+
+# Android TV : croix directionnelle, Menu, Lecture/Pause ; pas de volet de notifications
+# ni de réglages rapides (pas de barre d'état sur TV).
+TV_ACTIONS = [
+    _BACK,
+    QuickAction('dpad_up', "Haut", 'dpad_up', 'key', 19, None, None, 0),
+    _HOME,
+    QuickAction('dpad_left', "Gauche", 'dpad_left', 'key', 21, None, None, 1),
+    QuickAction('dpad_center', "OK (centre)", 'dpad_center', 'key', 23, None, None, 1),
+    QuickAction('dpad_right', "Droite", 'dpad_right', 'key', 22, None, None, 1),
+    QuickAction('menu', "Menu", 'menu', 'key', 82, "MOD+M", None, 2),
+    QuickAction('dpad_down', "Bas", 'dpad_down', 'key', 20, None, None, 2),
+    QuickAction('play_pause', "Lecture / Pause", 'play_pause', 'key', 85, None, None, 2),
+    _VOL_DOWN._replace(row=3), _VOL_UP._replace(row=3), _MUTE._replace(row=3),
+    _POWER._replace(row=4), _CLIPBOARD._replace(row=4), _OPEN_MEDIA._replace(row=4),
+]
+
+BY_ID = {a.id: a for a in TV_ACTIONS + ACTIONS}
+
+
+def actions_for(caps):
+    """Actions du panneau pour l'appareil (Android TV ou téléphone/tablette)."""
+    return TV_ACTIONS if caps is not None and caps.tv else ACTIONS
+
 
 MIRROR_ONLY_HINT = "Disponible pendant le miroir"
 
@@ -56,8 +90,10 @@ def needs_mirror(action):
     return action.kind == 'scrcpy'
 
 
-def adb_args(action):
-    """Arguments adb (sans adb ni -s) d'une action 'key' ou 'shell', sinon None."""
+def adb_args(action, caps=None):
+    """Arguments adb (sans adb ni -s) d'une action 'key', 'shell' ou 'recents', sinon None."""
+    if action.kind == 'recents':
+        return capabilities.recents_args(caps)
     if action.kind == 'key':
         return ['shell', 'input', 'keyevent', str(action.payload)]
     if action.kind == 'shell':
@@ -65,9 +101,9 @@ def adb_args(action):
     return None
 
 
-def action_command(action, scrcpy_dir, serial):
+def action_command(action, scrcpy_dir, serial, caps=None):
     """Commande adb complète (liste d'arguments, `-s serial`), ou None."""
-    args = adb_args(action)
+    args = adb_args(action, caps)
     if args is None:
         return None
     return adb.adb_command(scrcpy_dir, *args, serial=serial)

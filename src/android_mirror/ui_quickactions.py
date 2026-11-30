@@ -3,12 +3,15 @@
 
 Touches Android et volet de notifications via adb (en tâche de fond, journal seulement en
 cas d'erreur) ; rotation, écran éteint/allumé et presse-papiers via les raccourcis scrcpy
-postés à la fenêtre du miroir (intégrée ou séparée lancée par l'application).
+postés à la fenêtre du miroir (intégrée ou séparée lancée par l'application). Couper le
+son : bascule du volume média (`cmd media_session volume`). Android TV : croix
+directionnelle à la place du volet de notifications (quickactions.TV_ACTIONS).
 """
 
 import tkinter as tk
 from tkinter import ttk
 
+from . import capabilities
 from . import quickactions as qa
 from . import win32
 from .theme import ICONS, Tooltip
@@ -37,19 +40,42 @@ class QuickActionsMixin:
         self.quick_body = ttk.Frame(self.quick_panel)
         self.quick_buttons = {}
         self._quick_state = {}
+        self._quick_actions = []
+        self._quick_is_tv = None
+        self._mute_memory = {}      # serial -> volume média mémorisé avant « Couper le son »
+        self._mute_busy = False
+        self._rebuild_quick_panel()
+        self._apply_quick_panel_visibility()
+
+    def _rebuild_quick_panel(self):
+        """(Re)crée les boutons : croix directionnelle pour Android TV, sinon téléphone."""
+        if not hasattr(self, 'quick_body'):
+            return
+        caps = self.current_caps() if hasattr(self, 'current_caps') else None
+        is_tv = bool(caps is not None and caps.tv)
+        if is_tv == self._quick_is_tv:
+            return
+        self._quick_is_tv = is_tv
+        px = self.px
+        for child in self.quick_body.winfo_children():
+            child.destroy()
+        self.quick_buttons = {}
+        self._quick_state = {}
+        self._quick_actions = qa.actions_for(caps)
+        self.quick_title.configure(text="Télécommande" if is_tv else "Commandes")
         grid_row = 0
-        for i, row in enumerate(sorted({a.row for a in qa.ACTIONS})):
+        for i, row in enumerate(sorted({a.row for a in self._quick_actions})):
             if i:
                 ttk.Separator(self.quick_body).grid(row=grid_row, column=0, columnspan=3,
                                                     sticky='ew', pady=px(6))
                 grid_row += 1
-            for col, action in enumerate(a for a in qa.ACTIONS if a.row == row):
+            for col, action in enumerate(a for a in self._quick_actions if a.row == row):
                 btn = ttk.Button(self.quick_body, text=ICONS[action.icon], style='Page.Icon.TButton',
                                  command=lambda a=action.id: self.run_quick_action(a))
                 btn.grid(row=grid_row, column=col, padx=px(1), pady=px(1), sticky='nsew')
                 self.quick_buttons[action.id] = (btn, Tooltip(btn, action.label))
             grid_row += 1
-        self._apply_quick_panel_visibility()
+        self._sync_quick_actions()
 
     def toggle_quick_panel(self):
         self.config['quick_panel_open'].set(not self.config['quick_panel_open'].get())
@@ -93,6 +119,11 @@ class QuickActionsMixin:
     def _quick_tooltip(self, action, reason=None):
         mod = self.config['shortcut_mod'].get()
         lines = [action.label]
+        if action.kind == 'mute':
+            lines = [self._mute_label()]
+            note = self._mute_audio_note()
+            if note:
+                lines.append(note)
         keys = []
         if action.scrcpy:
             keys.append(f"scrcpy : {qa.shortcut_text(action.scrcpy, mod)}")
@@ -106,6 +137,8 @@ class QuickActionsMixin:
 
     def _quick_action_state(self, action, device_ready, mirror):
         """(actif, raison si inactif) d'une action."""
+        if action.kind == 'open_media':
+            return True, None
         if qa.needs_mirror(action):
             return (True, None) if mirror else (False, qa.MIRROR_ONLY_HINT)
         if action.kind == 'clipboard' and mirror:
@@ -117,14 +150,17 @@ class QuickActionsMixin:
             return
         device_ready = bool(self.get_selected_serial())
         mirror = self._mirror_window()
-        for action in qa.ACTIONS:
+        for action in self._quick_actions:
             enabled, reason = self._quick_action_state(action, device_ready, mirror)
-            state = ('normal' if enabled else 'disabled', self._quick_tooltip(action, reason))
+            icon = ICONS[action.icon]
+            if action.kind == 'mute' and not self._is_muted():
+                icon = ICONS['volume']  # son actif : haut-parleur ; muet : haut-parleur barré
+            state = ('normal' if enabled else 'disabled', self._quick_tooltip(action, reason), icon)
             if self._quick_state.get(action.id) == state:
                 continue
             self._quick_state[action.id] = state
             btn, tip = self.quick_buttons[action.id]
-            btn.configure(state=state[0])
+            btn.configure(state=state[0], text=icon)
             tip.text = state[1]
 
     # --- Exécution ---
@@ -142,16 +178,84 @@ class QuickActionsMixin:
         if action.kind == 'clipboard':
             self.send_clipboard_to_phone()
             return
+        if action.kind == 'open_media':
+            self.open_media_folders()
+            return
         if self._quick_adb_blocked(action.label):
             return
         serial = self.get_selected_serial()
         if not serial:
             self.log(f"{action.label} : aucun appareil prêt", 'warning')
             return
-        if action.kind == 'screenshot':
-            self.take_screenshot()
+        if action.kind == 'mute':
+            self.toggle_media_mute(serial)
             return
-        self._run_quick_adb(action.label, qa.action_command(action, self.scrcpy_dir, serial))
+        self._run_quick_adb(action.label, qa.action_command(action, self.scrcpy_dir, serial,
+                                                            self.current_caps()))
+
+    # --- Couper / rétablir le son (flux média) ---
+
+    def _is_muted(self):
+        serial = self.get_selected_serial() if hasattr(self, 'devices_listbox') else None
+        return serial in getattr(self, '_mute_memory', {})
+
+    def _mute_label(self):
+        if self._is_muted():
+            vol = self._mute_memory.get(self.get_selected_serial())
+            return f"Son coupé (média) : cliquer pour le rétablir (volume {vol})"
+        return "Couper le son (média du téléphone)"
+
+    def _mute_audio_note(self):
+        """Infobulle : pendant un miroir avec transfert audio, le son sort sur le PC."""
+        if not self._mirror_window():
+            return None
+        settings = {k: v.get() for k, v in self.config.items()}
+        if capabilities.audio_forwarded(settings, self.current_caps()):
+            return ("Le son du téléphone est transféré au PC par scrcpy : il sort sur les "
+                    "haut-parleurs du PC (réglez aussi le volume Windows).")
+        return None
+
+    def toggle_media_mute(self, serial):
+        """Lit le volume média (STREAM_MUSIC), puis le met à 0 en le mémorisant, ou restaure
+        la valeur mémorisée (KEYCODE_VOLUME_MUTE ne coupe pas le média sur Android)."""
+        if self._mute_busy:
+            return
+        self._mute_busy = True
+        caps = self.current_caps()
+        label = qa.BY_ID['mute'].label
+
+        def fail(text):
+            self._mute_busy = False
+            self.log(f"{label} : échec ({text})", 'error')
+
+        def on_get(result):
+            parsed = capabilities.parse_volume(f"{result.stdout or ''}\n{result.stderr or ''}")
+            if parsed is None:
+                fail(qa.error_text(result) if qa.command_failed(result) else "volume illisible")
+                return
+            current, maximum = parsed
+            target, remember, muted = capabilities.mute_toggle_plan(
+                current, maximum, self._mute_memory.get(serial))
+
+            def on_set(res):
+                self._mute_busy = False
+                if qa.command_failed(res):
+                    fail(qa.error_text(res))
+                    return
+                if muted:
+                    self._mute_memory[serial] = remember
+                    self.log(f"Son média coupé (volume {current}/{maximum} mémorisé)", 'info')
+                else:
+                    self._mute_memory.pop(serial, None)
+                    self.log(f"Son média rétabli (volume {target}/{maximum})", 'info')
+                self._sync_quick_actions()
+
+            self.run_command(self.adb_cmd(*capabilities.volume_set_args(caps, target),
+                                          serial=serial),
+                             callback=on_set, timeout=15, on_error=fail)
+
+        self.run_command(self.adb_cmd(*capabilities.volume_get_args(caps), serial=serial),
+                         callback=on_get, timeout=15, on_error=fail)
 
     def _quick_adb_blocked(self, label):
         """True (et avertissement) pendant l'installation / la mise à jour de scrcpy : adb est
@@ -201,7 +305,7 @@ class QuickActionsMixin:
     # --- Raccourcis clavier (fenêtre Android Mirror) ---
 
     def setup_quick_shortcuts(self):
-        for action in qa.ACTIONS:
+        for action in {a.id: a for a in qa.ACTIONS + qa.TV_ACTIONS}.values():
             if not action.app_key:
                 continue
             seq = action.app_key[0]
@@ -212,6 +316,8 @@ class QuickActionsMixin:
                 self.root.bind(s, lambda e, a=action.id: self._on_quick_shortcut(e, a))
 
     def _on_quick_shortcut(self, event, action_id):
+        if action_id not in self.quick_buttons:
+            return None  # action absente du panneau de cet appareil (ex. Android TV)
         try:
             if event.widget.winfo_class() in _TEXT_WIDGETS:
                 return None  # Ctrl+H, Ctrl+B… gardent leur sens dans les champs

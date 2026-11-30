@@ -416,6 +416,9 @@ def style_log_tags(text_widget, colors=COLORS, fonts=None):
     text_widget.tag_configure('solution', foreground=c['info'])
     text_widget.tag_configure('cause', foreground=c['warning'])
     text_widget.tag_configure('version', foreground=c['accent'])
+    text_widget.tag_configure('link', foreground=c['accent'], underline=True)
+    text_widget.tag_bind('link', '<Enter>', lambda e: text_widget.configure(cursor='hand2'))
+    text_widget.tag_bind('link', '<Leave>', lambda e: text_widget.configure(cursor=''))
     if fonts:
         text_widget.tag_configure('title', foreground=c['text'], font=fonts['section'],
                                   spacing3=4)
@@ -435,7 +438,11 @@ ICONS = {'play': '\ue768', 'stop': '\ue71a', 'rec': '\ue7c8', 'capture': '\ue722
          'vol_down': '\ue993', 'vol_up': '\ue995', 'mute': '\ue74f', 'notif': '\uea8f',
          'quick_settings': '\ue9e9', 'collapse': '\ue70e', 'rotate': '\ue7ad',
          'screen_off': '\uec8a', 'screen_on': '\ue706', 'clipboard': '\ue77f',
-         'panel_hide': '\ue76c', 'panel_show': '\ue76b'}
+         'panel_hide': '\ue76c', 'panel_show': '\ue76b', 'volume': '\ue767',
+         # Android TV : croix directionnelle, Menu, Lecture/Pause
+         'dpad_up': '\ue70e', 'dpad_down': '\ue70d', 'dpad_left': '\ue76b',
+         'dpad_right': '\ue76c', 'dpad_center': '\ue73e', 'menu': '\ue700',
+         'play_pause': '\ue768', 'tv': '\ue7f4'}
 
 
 class Tooltip:

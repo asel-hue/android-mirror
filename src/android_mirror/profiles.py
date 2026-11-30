@@ -17,6 +17,7 @@ import configparser
 import ipaddress
 import os
 
+from . import capabilities
 from . import config as cfgfile
 
 SECTION_PREFIX = 'profile:'
@@ -31,6 +32,9 @@ PROFILE_STR_SETTINGS = ['max_size', 'bitrate', 'max_fps', 'video_source', 'camer
 PROFILE_SETTINGS = PROFILE_BOOL_SETTINGS + PROFILE_STR_SETTINGS
 
 MAX_ALIASES = 5
+
+# Caractéristiques de l'appareil (capabilities.caps_to_dict), clés « caps_* » de la section
+CAPS_KEYS = ('sdk', 'release', 'model', 'tv', 'camera', 'characteristics')
 
 # Reconnexion : au plus une tentative toutes les 30 s par appareil, puis délai doublé
 # à chaque échec (plafonné).
@@ -72,7 +76,7 @@ class Profile:
     """Profil d'un téléphone."""
 
     def __init__(self, key, name='', model='', settings=None, last_wifi='',
-                 auto_reconnect=False, aliases=None):
+                 auto_reconnect=False, aliases=None, caps=None):
         self.key = key
         self.name = name
         self.model = model
@@ -80,6 +84,7 @@ class Profile:
         self.last_wifi = last_wifi          # 'IP:port' de la dernière connexion Wi-Fi
         self.auto_reconnect = auto_reconnect
         self.aliases = list(aliases or [])  # serials Wi-Fi déjà vus pour ce téléphone
+        self.caps = caps                    # capabilities.DeviceCaps mémorisées, ou None
 
     def display_name(self):
         return self.name or self.model or self.key
@@ -120,17 +125,19 @@ class ProfileStore:
                     settings[opt] = get(opt).strip().lower() == 'true'
             for opt in PROFILE_STR_SETTINGS:
                 if config.has_option(section, opt):
-                    value = get(opt).strip()
+                    value = cfgfile.normalize_value(opt, get(opt).strip())
                     ok = allowed(opt)
                     if ok and value not in ok:
                         continue
                     settings[opt] = value
             aliases = [a.strip() for a in get('aliases').split(',') if a.strip()]
+            caps = capabilities.caps_from_dict(
+                {k: get('caps_' + k).strip() for k in CAPS_KEYS})
             self.profiles[key] = Profile(
                 key, name=get('name').strip(), model=get('model').strip(), settings=settings,
                 last_wifi=get('last_wifi').strip(),
                 auto_reconnect=get('auto_reconnect').strip().lower() == 'true',
-                aliases=aliases)
+                aliases=aliases, caps=caps)
         return self
 
     def write_to(self, config):
@@ -152,6 +159,8 @@ class ProfileStore:
             config.set(section, 'last_wifi', p.last_wifi)
             config.set(section, 'auto_reconnect', 'true' if p.auto_reconnect else 'false')
             config.set(section, 'aliases', ','.join(p.aliases))
+            for k, v in capabilities.caps_to_dict(p.caps).items():
+                config.set(section, 'caps_' + k, v.replace('\n', ' '))
 
     def save(self, config_file):
         config = configparser.ConfigParser(interpolation=None)

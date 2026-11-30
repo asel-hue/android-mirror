@@ -40,7 +40,7 @@ def test_invalid_choice_ignored_and_bitrate_fixed(tmp_path):
                     "record_path = enregistrements\nrecent_ips = a, b,,c,d,e,f\n", encoding='utf-8')
     values = config.read_settings(str(path), str(tmp_path))
     assert 'keyboard' not in values
-    assert values['mouse'] == 'aoa'
+    assert values['mouse'] == 'uhid'  # AOA (OTG uniquement sous Windows) -> UHID
     assert values['bitrate'] == '16M'
     assert values['record_path'] == os.path.join(str(tmp_path), 'enregistrements')
     assert values['recent_ips'] == ['a', 'b', 'c', 'd', 'e']
@@ -78,5 +78,7 @@ def test_window_geometry_keeps_settings(tmp_path):
 
 
 def test_allowed_values():
-    assert config.allowed_values('keyboard') == ['auto', 'sdk', 'uhid', 'aoa']
+    assert config.allowed_values('keyboard') == ['auto', 'sdk', 'uhid']
+    assert config.normalize_value('mouse', 'aoa') == 'uhid'
+    assert config.normalize_value('max_size', 'aoa') == 'aoa'
     assert config.allowed_values('max_size') is None

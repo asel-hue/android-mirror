@@ -13,9 +13,10 @@ Interface Windows (Python/Tkinter) pour afficher et contrôler un téléphone An
 - **Plusieurs appareils** : liste avec le modèle (« Pixel 7 · USB »), actualisation automatique.
 - **Profils par téléphone** : nom personnalisé, réglages de miroir propres à chaque téléphone, reconnexion Wi-Fi automatique (voir [Profils](#profils)).
 - **Source** : écran ou caméra (avant/arrière), son du téléphone ou micro, écran virtuel, lancement direct d'une application.
-- **Commandes rapides** (barre repliable à droite du miroir, onglet Écran) : Retour, Accueil, Applications récentes, volume, muet, notifications, réglages rapides, Marche/Arrêt, écran du téléphone éteint/rallumé, rotation, presse-papiers, capture, sans connaître les raccourcis scrcpy (voir [Raccourcis](#raccourcis)).
-- **Entrées** : clavier physique (UHID, bonne disposition AZERTY), souris, mode lecture seule.
-- **Enregistrement** MP4/MKV avec bouton STOP (fichier finalisé proprement) et indicateur REC ; capture d'écran.
+- **Commandes rapides** (barre repliable à droite du miroir, onglet Écran) : Retour, Accueil, Applications récentes, volume, couper/rétablir le son (média), notifications, réglages rapides, Marche/Arrêt, écran du téléphone éteint/rallumé, rotation, presse-papiers, ouvrir les captures, sans connaître les raccourcis scrcpy (voir [Raccourcis](#raccourcis)). **Android TV** : télécommande (croix directionnelle, OK, Menu, Lecture/Pause, volume).
+- **Tous les Android 5.0+ et Android TV** : les caractéristiques de l'appareil sont lues et les options adaptées (voir [Compatibilité](#compatibilité)).
+- **Entrées** : clavier physique (UHID recommandé, bonne disposition AZERTY), souris, mode lecture seule. Un clic dans le miroir intégré lui donne le clavier ; un clic ailleurs dans l'application le reprend.
+- **Enregistrement** MP4/MKV avec bouton STOP (fichier finalisé proprement) et indicateur REC : pendant un miroir intégré, celui-ci est relancé avec l'enregistrement (courte reconnexion) puis sans à l'arrêt ; sans miroir, enregistrement en arrière-plan sans fenêtre. Capture d'écran (enregistrée sur le PC) ; bouton dossier et lien « Ouvrir » vers les captures et vidéos.
 - **Fichiers** : installer un APK, envoyer des fichiers dans `/sdcard/Download/`, par les boutons ou par **glisser-déposer** depuis l'Explorateur sur la fenêtre : `.apk` → `adb install -r`, autres fichiers et dossiers → `adb push` vers `/sdcard/Download/` (appareil sélectionné). Plusieurs éléments sont traités l'un après l'autre (« Envoi 2/5 : photo.jpg… » dans la barre d'état et le journal) avec un récapitulatif à la fin ; les paquets fractionnés `.apks`/`.xapk` ne sont pas pris en charge. Déposé sur le miroir intégré, un fichier est traité par scrcpy lui-même (APK installé, autre fichier envoyé).
 - **Mise à jour de scrcpy intégrée** : téléchargement depuis GitHub, vérification SHA-256, restauration automatique en cas d'échec.
 - **Diagnostic** : détection des erreurs courantes (appareil non autorisé, hors ligne, ADB…) avec solutions.
@@ -70,11 +71,28 @@ Si les dossiers Vidéos / Images sont redirigés vers OneDrive (sauvegarde des d
 Chaque téléphone a son **profil**, enregistré dans `config.ini` (sections `[profile:<clé>]`, à côté des réglages globaux : un seul fichier, sauvegardé automatiquement, copié tel quel par la migration et le mode portable).
 
 - **Identification** : la clé est le serial USB. En Wi-Fi le serial « IP:port » change : l'application lit `ro.serialno` (`adb shell getprop ro.serialno`, lecture seule) pour retrouver le profil du même téléphone et mémorise la correspondance ; si la lecture échoue, le profil est associé au modèle.
-- **Réglages par téléphone** : résolution max, débit, FPS max, éteindre l'écran, rester éveillé, afficher les touches, son (désactivé / source), source vidéo et caméra, écran virtuel et sa taille, application à lancer, clavier, souris, lecture seule (liste `PROFILE_SETTINGS` de `profiles.py`). Restent **globaux** : dossiers d'enregistrement et de captures, plein écran, toujours au premier plan, touche MOD, enregistrement sans fenêtre, mises à jour.
+- **Réglages par téléphone** : résolution max, débit, FPS max, éteindre l'écran, rester éveillé, afficher les touches, son (désactivé / source), source vidéo et caméra, écran virtuel et sa taille, application à lancer, clavier, souris, lecture seule (liste `PROFILE_SETTINGS` de `profiles.py`). Restent **globaux** : dossiers d'enregistrement et de captures, plein écran, toujours au premier plan, touche MOD, mises à jour. Le profil mémorise aussi les caractéristiques de l'appareil (voir [Compatibilité](#compatibilité)).
 - **Changement d'appareil** : à la sélection d'un téléphone (liste ou sélecteur de l'onglet Écran), son profil est chargé dans l'onglet Configuration (« Réglages de : Pixel pro ») et les modifications y sont enregistrées. Sans téléphone prêt, ou tant qu'un appareil Wi-Fi n'est pas identifié, c'est le **profil par défaut** (section `[settings]`).
 - **Nouveau téléphone / migration** : un téléphone vu pour la première fois reçoit une copie du profil par défaut. Au premier lancement de cette version, les réglages existants deviennent ce profil par défaut : le premier téléphone retrouve donc exactement ses réglages.
 - **Renommer…** : nom affiché dans la liste, la barre d'état, l'onglet Écran et le Diagnostic. **Oublier ce téléphone** (après confirmation) supprime nom, réglages et dernière adresse Wi-Fi ; le téléphone, s'il est branché, repart des réglages par défaut.
 - **Reconnexion Wi-Fi automatique** (case dans la carte *Appareils* et dans le dialogue *Connexion Wi-Fi*) : après une connexion Wi-Fi réussie, l'adresse `IP:port` est mémorisée dans le profil. Si la case est cochée et que le téléphone est absent, l'application lance `adb connect IP:port` en arrière-plan au démarrage puis lors de l'actualisation automatique : au plus une tentative toutes les 30 s par téléphone, intervalle doublé à chaque échec (jusqu'à 10 min), une seule ligne dans le journal par série d'échecs. `adb tcpip` n'est **jamais** lancé automatiquement : le mode Wi-Fi doit avoir été activé une fois (mode classique) ou le débogage sans fil doit être actif sur le téléphone (le port change alors à chaque activation).
+
+## Compatibilité
+
+À la sélection d'un appareil, Android Mirror lit en arrière-plan (une fois par session, lecture seule : `adb shell "getprop; echo __FEATURES__; pm list features"`) sa version d'Android, son modèle, s'il s'agit d'**Android TV** (`ro.build.characteristics` contient `tv`, ou fonctionnalité `android.software.leanback`) et s'il a une caméra ; le résultat est mémorisé dans son profil (`caps_*`). Les options sont adaptées (logique dans `capabilities.py`) :
+
+| Fonction | Minimum | Sinon |
+|---|---|---|
+| scrcpy | Android 5.0 (API 21) | message clair, lancement refusé |
+| Son transféré au PC | Android 11 (API 30) | `--no-audio` automatique (message dans le journal) |
+| Source audio « Lecture » | Android 13 (API 33) | sortie audio |
+| Caméra | Android 12 (API 31) et caméra présente | écran affiché |
+| Écran virtuel (`--new-display`) | Android 10 (API 29) | option ignorée |
+| Clavier / souris UHID | Android 9 (API 28, seuil prudent : non documenté) | SDK |
+
+Les options indisponibles sont grisées dans Configuration avec l'infobulle « Nécessite Android X ». **AOA** n'est plus proposé : sous Windows il ne fonctionne qu'en mode OTG, sans miroir (« --keyboard=aoa and --mouse=aoa may only work in OTG mode », reconnu par le diagnostic) ; une ancienne valeur `aoa` devient `uhid`.
+
+**Android TV** : le panneau de droite devient une télécommande (Haut/Bas/Gauche/Droite/OK = `KEYCODE_DPAD_*` 19/20/21/22/23, Menu 82, Accueil, Retour, Lecture/Pause 85, volume, muet) ; notifications et réglages rapides sont masqués (pas de barre d'état sur TV) et l'état vide indique « Android TV ».
 
 ## Raccourcis
 
@@ -89,9 +107,11 @@ Chaque téléphone a son **profil**, enregistré dans `config.ini` (sections `[p
 | `Ctrl+P` | Marche/Arrêt (verrouiller l'écran) |
 | `Ctrl+R` | Pivoter l'écran du téléphone (pendant le miroir) |
 
-Ces raccourcis agissent quand la fenêtre d'Android Mirror a le focus (pas la fenêtre scrcpy), et pas dans un champ de saisie. Ils reprennent les boutons de la barre **Commandes** de l'onglet Écran (repliable, état mémorisé dans `config.ini`, clé `quick_panel_open`) :
+Ces raccourcis agissent quand la fenêtre d'Android Mirror a le focus (pas le miroir : après un clic dans le miroir intégré, les touches vont au téléphone), et pas dans un champ de saisie. Ils reprennent les boutons de la barre **Commandes** de l'onglet Écran (repliable, état mémorisé dans `config.ini`, clé `quick_panel_open`) :
 
-- touches Android et volet via adb sur l'appareil sélectionné, en arrière-plan (`input keyevent 4/3/187/24/25/164/26`, `cmd statusbar expand-notifications | expand-settings | collapse`) ; le journal n'est renseigné qu'en cas d'erreur ;
+- touches Android et volet via adb sur l'appareil sélectionné, en arrière-plan (`input keyevent 4/3/24/25/26`, `cmd statusbar expand-notifications | expand-settings | collapse`) ; le journal n'est renseigné qu'en cas d'erreur ;
+- Applications récentes : `input keyevent 187` (KEYCODE_APP_SWITCH) jusqu'à Android 15 ; à partir d'Android 16 cette touche injectée est reconnue (`dumpsys input` : KEY_GESTURE_TYPE_APP_SWITCH) mais n'ouvre plus l'aperçu, d'où `input keyevent 312` (KEYCODE_RECENT_APPS). Le raccourci scrcpy `MOD+S` envoie la même touche 187 : il n'est pas utilisé ;
+- couper le son : `KEYCODE_VOLUME_MUTE` (164) ne coupe pas le média ; le bouton lit le volume média (`cmd media_session volume --stream 3 --get`, « volume is N in range [0..M] »), le met à 0 en mémorisant N, puis le restaure au clic suivant (icône et infobulle indiquent l'état ; `media volume` avant Android 8). Si le son est transféré au PC par scrcpy, l'infobulle le signale ;
 - rotation (`MOD+R`), écran du téléphone éteint / rallumé (`MOD+O` / `MOD+Maj+O`) : le raccourci scrcpy est posté à la fenêtre du miroir lancé par l'application (intégré ou séparé), avec la touche MOD configurée ; boutons inactifs sans miroir (aucun réglage système de rotation n'est modifié) ;
 - presse-papiers du PC → téléphone : `MOD+Maj+V` pendant le miroir, sinon `adb shell input text` pour du texte ASCII simple (500 caractères au plus, sans retour à la ligne).
 
@@ -133,7 +153,8 @@ src/android_mirror/            package de l'application
   app.py                       classe ScrcpyGUI (fenêtre, état, configuration)
   ui_tabs.py, ui_devices.py,   parties de l'interface (mixins de ScrcpyGUI) :
   ui_mirror.py, ui_updates.py,   onglets, appareils/Wi-Fi, lancement/enregistrement,
-  ui_diagnostic.py, embed.py     mise à jour, diagnostic, intégration Win32
+  ui_diagnostic.py, embed.py     mise à jour, diagnostic, intégration Win32 (recalage après
+                                 rotation, focus clavier du miroir)
   ui_install.py                carte Installation (onglet Diagnostic)
   ui_selfupdate.py             mise à jour de l'application : bandeau, carte, installation
   selfupdate.py                releases GitHub de l'app : asset, SHA-256, délai 24 h, script .cmd
@@ -145,7 +166,9 @@ src/android_mirror/            package de l'application
   adb.py, scrcpy_cmd.py        commandes adb et scrcpy (fonctions pures)
   profiles.py                  profils par téléphone, correspondance Wi-Fi (ro.serialno), reconnexion
   ui_profiles.py               profils dans l'interface : chargement, Renommer/Oublier, adb connect auto
-  quickactions.py              commandes rapides : table des actions, input text, messages clavier MOD+…
+  capabilities.py              caractéristiques de l'appareil (SDK, TV, caméra), options adaptées,
+                               touche Applications récentes, volume média (muet/son)
+  quickactions.py              commandes rapides : actions téléphone et Android TV, input text, MOD+…
   ui_quickactions.py           barre de commandes rapides (onglet Écran) et raccourcis Ctrl+H, Ctrl+B…
   transfers.py                 transferts APK/fichiers : classement, commandes, file d'attente
   dragdrop.py                  glisser-déposer Win32 (DragAcceptFiles, WM_DROPFILES, ctypes)
