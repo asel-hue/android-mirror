@@ -45,7 +45,16 @@ echo  [3/4] Creation de l'executable...
 echo         Cela peut prendre quelques minutes...
 echo.
 
-python -m PyInstaller --noconfirm --onefile --windowed --name "Android Mirror" --icon="..\icon.ico" --add-data "..\icon.ico;." --add-data "..\icon_512.png;." --paths . AndroidMirror.pyw
+REM Metadonnees de l'exe (version lue dans android_mirror\__init__.py)
+python ..\tools\make_version_file.py "build\version_info.txt"
+if errorlevel 1 (
+    echo  [ERREUR] Impossible de generer le fichier de version.
+    pause
+    exit /b 1
+)
+
+REM --noupx : pas de compression UPX (source de faux positifs antivirus)
+python -m PyInstaller --noconfirm --onefile --windowed --noupx --name "Android Mirror" --icon="..\icon.ico" --version-file "build\version_info.txt" --add-data "..\icon.ico;." --add-data "..\icon_512.png;." --paths . AndroidMirror.pyw
 
 if not exist "dist\Android Mirror.exe" (
     echo.
@@ -76,7 +85,8 @@ echo.
 echo  Vous pouvez maintenant lancer "Android Mirror.exe" directement
 echo  sans avoir besoin de Python installe.
 echo.
-echo  Pour distribuer l'application, copiez simplement le dossier
-echo  complet (avec scrcpy.exe, adb.exe, etc.)
+echo  Pour distribuer l'application, copiez simplement l'exe : scrcpy est
+echo  telecharge par l'application. Onglet Diagnostic ^> Installation :
+echo  "Installer sur ce PC" (facultatif, ajoute le raccourci menu Demarrer).
 echo.
 pause

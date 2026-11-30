@@ -5,6 +5,8 @@ import os
 import tkinter as tk
 from tkinter import ttk, filedialog
 
+from . import __version__
+from .install import APP_NAME
 from .theme import COLORS, ICONS, Tooltip, style_log_tags
 from .updater import GITHUB_RELEASES_URL
 
@@ -353,6 +355,9 @@ class TabsMixin:
         self._text_hint(self.update_result_text, "La recherche compare la version installée à la "
                                                  "dernière version publiée sur GitHub.")
 
+        # === Installation (copie hors OneDrive, raccourcis, desinstallation) ===
+        self.create_install_card(scrollable_frame)
+
         # === Solutions ===
         solutions_frame = self.create_card(scrollable_frame, "Solutions aux erreurs courantes")
         error_select_frame = ttk.Frame(solutions_frame, style='CardBody.TFrame')
@@ -470,6 +475,12 @@ class TabsMixin:
                                      "Guide complet d’Android Mirror et de scrcpy (page HTML).")
         ttk.Button(doc_frame, text="Ouvrir la documentation complète",
                    command=self.show_help).pack(anchor='w')
+
+        # A propos (version de l'application)
+        about_frame = self.create_card(scrollable_frame, "À propos")
+        self.app_version_label = ttk.Label(about_frame, text=f"{APP_NAME} {__version__}",
+                                           style='Card.Strong.TLabel')
+        self.app_version_label.pack(anchor='w')
 
     def create_embed_tab(self):
         """Cree l'onglet avec la vue integree de scrcpy"""

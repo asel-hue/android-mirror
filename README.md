@@ -25,8 +25,14 @@ Interface Windows (Python/Tkinter) pour afficher et contrôler un téléphone An
 
 ## Installation
 
-1. Téléchargez `Android Mirror.exe` depuis la page [Releases](../../releases) et placez-le dans un dossier.
-2. Lancez-le : au premier démarrage, cliquez sur **Installer scrcpy** (téléchargé dans `%LOCALAPPDATA%\AndroidMirror\scrcpy\`).
+1. Téléchargez `Android Mirror.exe` depuis la page [Releases](../../releases) (un seul fichier, aucune installation requise).
+2. Lancez-le. **SmartScreen** peut afficher « Windows a protégé votre ordinateur » (exe non signé) : cliquez sur **Informations complémentaires** › **Exécuter quand même**.
+3. Au premier démarrage, cliquez sur **Installer scrcpy** (téléchargé dans `%LOCALAPPDATA%\AndroidMirror\scrcpy\`).
+4. Facultatif : onglet **Diagnostic** › carte **Installation** › **Installer sur ce PC**. L'exe est copié dans `%LOCALAPPDATA%\Programs\Android Mirror\` (hors OneDrive) et un raccourci est ajouté au menu Démarrer ; l'application propose ensuite de se relancer depuis ce nouvel emplacement. L'exe téléchargé peut alors être supprimé.
+
+La carte **Installation** permet aussi de créer ou supprimer les raccourcis **Bureau** et **menu Démarrer**, de mettre à jour la copie installée (lancer le nouvel exe téléchargé puis **Mettre à jour la copie installée**) et de **Désinstaller** : raccourcis et exe installé sont supprimés à la fermeture de l'application ; les réglages (`%LOCALAPPDATA%\AndroidMirror\`) sont conservés, sauf si vous cochez « supprimer aussi mes réglages ». La version de l'application est affichée dans l'onglet Aide (carte *À propos*).
+
+L'exe est autonome (`--onefile`) : à chaque lancement il se décompresse dans un dossier temporaire, d'où un démarrage de une à quelques secondes.
 
 ### Où sont les données ?
 
@@ -83,6 +89,8 @@ Construire l'exécutable portable (PyInstaller) :
 src\CREER_EXE_PORTABLE.bat
 ```
 
+Le script génère d'abord les métadonnées Windows de l'exe (`python tools\make_version_file.py` → `build\version_info.txt`, passé à PyInstaller par `--version-file`) : description, produit, éditeur et version, lue dans `src/android_mirror/__init__.py` (`__version__`, source unique). Pour une nouvelle version, modifiez `__version__` puis créez le tag `v<version>`. L'exe est construit sans compression UPX (`--noupx`, évite des faux positifs antivirus).
+
 À chaque tag `v*` poussé sur GitHub, le workflow *Release* lance les tests, construit `Android Mirror.exe` et l'ajoute à la release du tag.
 
 ## Structure
@@ -95,6 +103,8 @@ src/android_mirror/            package de l'application
   ui_tabs.py, ui_devices.py,   parties de l'interface (mixins de ScrcpyGUI) :
   ui_mirror.py, ui_updates.py,   onglets, appareils/Wi-Fi, lancement/enregistrement,
   ui_diagnostic.py, embed.py     mise à jour, diagnostic, intégration Win32
+  ui_install.py                carte Installation (onglet Diagnostic)
+  install.py                   installation légère : copie de l'exe, raccourcis, désinstallation
   theme.py                     thème Fluent sombre, DPI, icônes, infobulles
   paths.py                     dossier de l'app, données (LOCALAPPDATA/portable), ressources
   migration.py                 copie de l'ancien AndroidMirror_data au premier lancement
@@ -103,6 +113,7 @@ src/android_mirror/            package de l'application
   updater.py, process.py       mise à jour de scrcpy, lancement/arrêt propre
   diagnostics.py               erreurs connues et solutions
 src/CREER_EXE_PORTABLE.bat     build de l'exe (PyInstaller)
+tools/make_version_file.py     métadonnées de l'exe (--version-file) depuis __version__
 tests/                         tests pytest
 .github/workflows/             CI (tests) et release (exe sur les tags v*)
 icon.ico, icon_512.png         icône (exe, fenêtre, barre des tâches)

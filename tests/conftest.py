@@ -25,9 +25,10 @@ REAL_APP_DIR = None  # paths.app_dir d'origine (renseigne par isolate_data)
 
 @pytest.fixture(autouse=True)
 def isolate_data(request, tmp_path_factory, monkeypatch):
-    """Aucun test n'ecrit dans les vrais dossiers de donnees : %LOCALAPPDATA%, profil,
-    Videos/Images et dossier de l'application (donc AndroidMirror_data) sont rediriges vers
-    un dossier temporaire. Marqueur `real_app_dir` : garder le vrai paths.app_dir (tests
+    """Aucun test n'ecrit dans les vrais dossiers de donnees : %LOCALAPPDATA% (dont
+    Programs/Android Mirror), %APPDATA% (menu Demarrer), profil, Bureau, Videos/Images et
+    dossier de l'application (donc AndroidMirror_data) sont rediriges vers un dossier
+    temporaire. Marqueur `real_app_dir` : garder le vrai paths.app_dir (tests
     de resolution des chemins en lecture seule)."""
     from android_mirror import paths
     global REAL_APP_DIR
@@ -35,9 +36,11 @@ def isolate_data(request, tmp_path_factory, monkeypatch):
     base = tmp_path_factory.mktemp("isolated")
     monkeypatch.delenv(paths.ENV_VAR, raising=False)
     monkeypatch.setenv("LOCALAPPDATA", str(base / "LocalAppData"))
+    monkeypatch.setenv("APPDATA", str(base / "Roaming"))
     monkeypatch.setenv("USERPROFILE", str(base / "profile"))
     folders = {'videos': str(base / "profile" / "Videos"),
-               'pictures': str(base / "profile" / "Pictures")}
+               'pictures': str(base / "profile" / "Pictures"),
+               'desktop': str(base / "profile" / "Desktop")}
     monkeypatch.setattr(paths, "known_folder", lambda kind: folders[kind])
     if request.node.get_closest_marker("real_app_dir") is None:
         monkeypatch.setattr(paths, "app_dir", lambda: str(base / "app"))
@@ -95,6 +98,7 @@ def gui(tmp_path, monkeypatch):
     from android_mirror.app import ScrcpyGUI as G
     monkeypatch.setattr(paths, "app_dir", lambda: str(tmp_path))
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "LocalAppData"))
+    monkeypatch.setenv("APPDATA", str(tmp_path / "Roaming"))
     monkeypatch.setattr(G, "check_update_silent", lambda self: None)
     monkeypatch.setattr(G, "_auto_refresh_tick", lambda self: None)
     monkeypatch.setattr(G, "_schedule_autosave", lambda self: None)

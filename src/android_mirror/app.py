@@ -20,9 +20,11 @@ from .ui_mirror import MirrorMixin
 from .embed import EmbedMixin
 from .ui_updates import UpdatesMixin
 from .ui_diagnostic import DiagnosticMixin
+from .ui_install import InstallMixin
 
 
-class ScrcpyGUI(TabsMixin, DevicesMixin, MirrorMixin, EmbedMixin, UpdatesMixin, DiagnosticMixin):
+class ScrcpyGUI(TabsMixin, DevicesMixin, MirrorMixin, EmbedMixin, UpdatesMixin, DiagnosticMixin,
+                InstallMixin):
     # Choix proposes (valeur scrcpy, libelle affiche). 'auto' = option non transmise.
     VIDEO_SOURCES = cfgfile.VIDEO_SOURCES
     CAMERA_FACINGS = cfgfile.CAMERA_FACINGS

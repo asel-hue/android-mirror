@@ -31,8 +31,9 @@ PORTABLE_MARKER = "portable"            # ou dans AndroidMirror_data\
 KNOWN_FOLDERS = {
     'videos': '{18989B1D-99B5-455B-841C-AB7C74E4DDFC}',     # FOLDERID_Videos
     'pictures': '{33E28130-4E1E-4676-835A-98395C3BC3BB}',   # FOLDERID_Pictures
+    'desktop': '{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}',    # FOLDERID_Desktop
 }
-_KNOWN_FALLBACK = {'videos': 'Videos', 'pictures': 'Pictures'}
+_KNOWN_FALLBACK = {'videos': 'Videos', 'pictures': 'Pictures', 'desktop': 'Desktop'}
 # Sous-dossier de repli dans le dossier des données
 _MEDIA_SUBDIR = {'videos': 'recordings', 'pictures': 'screenshots'}
 
@@ -92,7 +93,7 @@ def data_dir():
 
 
 def known_folder(kind):
-    """Chemin d'un dossier connu ('videos' ou 'pictures') via SHGetKnownFolderPath
+    """Chemin d'un dossier connu ('videos', 'pictures' ou 'desktop') via SHGetKnownFolderPath
     (suit les redirections), repli %USERPROFILE%\\Videos / Pictures. None si introuvable."""
     if sys.platform == 'win32':
         try:

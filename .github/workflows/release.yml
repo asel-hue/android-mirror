@@ -23,12 +23,17 @@ jobs:
       - name: Tests
         run: python -m pytest -q
 
+      # Métadonnées de l'exe (version lue dans src/android_mirror/__init__.py)
+      - name: Générer le fichier de version
+        run: python tools/make_version_file.py build/version_info.txt
+
       # Mêmes options que src/CREER_EXE_PORTABLE.bat (chemins relatifs à la racine du dépôt)
       - name: Construire l'exe (PyInstaller)
         run: >-
-          python -m PyInstaller --noconfirm --onefile --windowed
+          python -m PyInstaller --noconfirm --onefile --windowed --noupx
           --name "Android Mirror"
           --icon "icon.ico"
+          --version-file "build/version_info.txt"
           --add-data "icon.ico;."
           --add-data "icon_512.png;."
           --paths src

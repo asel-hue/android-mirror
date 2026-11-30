@@ -13,8 +13,8 @@ import subprocess
 import sys
 import time
 import urllib.error
-import urllib.request
-import zipfile
+# urllib.request (http.client, ssl, email...) et zipfile : importés à l'usage, pour ne pas
+# ralentir le démarrage de l'application
 
 # Version de scrcpy supposée si `scrcpy --version` ne répond pas
 CURRENT_VERSION = "3.3.4"
@@ -25,6 +25,7 @@ _NO_WINDOW = subprocess.CREATE_NO_WINDOW if sys.platform == 'win32' else 0
 
 
 def http_get(url, timeout=30):
+    import urllib.request
     req = urllib.request.Request(url, headers={'User-Agent': 'android-mirror-gui'})
     return urllib.request.urlopen(req, timeout=timeout)
 
@@ -87,6 +88,7 @@ def expected_sha256(sums, asset_name):
 def safe_extract(zip_file, extract_root):
     """Extrait l'archive en refusant les chemins qui sortent de extract_root (zip-slip)."""
     root_real = os.path.realpath(extract_root)
+    import zipfile
     with zipfile.ZipFile(zip_file, 'r') as zf:
         for member in zf.namelist():  # protection zip-slip
             target = os.path.realpath(os.path.join(extract_root, member))
