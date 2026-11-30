@@ -217,7 +217,7 @@ def test_check_latest_default_and_override_url():
                                    environ={})
     assert calls == [selfupdate.API_URL] and info['newer'] is False
     local = "http://127.0.0.1:8765/latest.json"
-    info = selfupdate.check_latest("1.0.0", http_get=fake_http({local: data}),
+    info = selfupdate.check_latest("0.9.0", http_get=fake_http({local: data}),
                                    environ={selfupdate.ENV_URL: local})
     assert info['newer'] is True
     with pytest.raises(selfupdate.SelfUpdateError):

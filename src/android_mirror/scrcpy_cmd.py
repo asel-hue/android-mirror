@@ -169,7 +169,11 @@ def build_scrcpy_command(scrcpy_exe, settings, serial=None, extra_args=None, emb
     if hwdec in ('d3d11va', 'disabled'):
         args.append(f"--hwdec={hwdec}")
     codec = _setting(cfg, 'video_codec')
-    if codec not in ('', 'auto'):
+    if codec == 'vp8' and record_file.lower().endswith('.mp4'):
+        # « Recording to MP4 container does not support VP8 video »
+        messages.append(("VP8 impossible dans un MP4 : codec vidéo par défaut "
+                         "pour cet enregistrement", 'warning'))
+    elif codec not in ('', 'auto'):
         args.append(f"--video-codec={codec}")
     encoder = _valid(cfg, 'video_encoder', _ENCODER_RE, "Encodeur vidéo", messages,
                      "c2.exynos.h264.encoder")
@@ -179,7 +183,7 @@ def build_scrcpy_command(scrcpy_exe, settings, serial=None, extra_args=None, emb
         args.append("--ignore-video-encoder-constraints")
 
     # Ecran virtuel (uniquement avec la source ecran)
-    new_display = False
+    new_display = flex_display = False
     if cfg['new_display']:
         if camera:
             messages.append(("Écran virtuel ignoré : incompatible avec la source caméra", 'warning'))
@@ -203,6 +207,7 @@ def build_scrcpy_command(scrcpy_exe, settings, serial=None, extra_args=None, emb
                                      "(redimensionnable impossible sans contrôle)", 'info'))
                 elif is_option_supported('--flex-display', supported_options):
                     args.append("--flex-display")
+                    flex_display = True
                 else:
                     messages.append((f"Écran virtuel redimensionnable non pris en charge par "
                                      f"scrcpy {version} : taille fixe", 'info'))
@@ -221,6 +226,9 @@ def build_scrcpy_command(scrcpy_exe, settings, serial=None, extra_args=None, emb
     crop = _valid(cfg, 'crop', _CROP_RE, "Recadrage", messages, "1080:1200:0:600")
     if crop and camera:
         messages.append(("Recadrage ignoré : source caméra", 'info'))
+    elif crop and flex_display:
+        # « --crop is not compatible with -x/--flex-display »
+        messages.append(("Recadrage ignoré : écran virtuel redimensionnable", 'info'))
     elif crop:
         args.append(f"--crop={crop}")
     for key, opt in (('capture_orientation', '--capture-orientation'),
@@ -298,8 +306,12 @@ def build_scrcpy_command(scrcpy_exe, settings, serial=None, extra_args=None, emb
                              + " ".join(a.split('=', 1)[0] for a in dropped), 'info'))
 
     # Sans fenetre, la souris SDK est impossible ("SDK mouse mode requires video playback")
-    if '--no-window' in args and '--mouse=sdk' in args:
+    no_playback = '--no-window' in args or '--no-video-playback' in args
+    if no_playback and '--mouse=sdk' in args:
         args.remove('--mouse=sdk')
+    # « Hardware decoding requires video playback » (enregistrement sans fenetre)
+    if no_playback and '--hwdec=d3d11va' in args:
+        args.remove('--hwdec=d3d11va')
 
     # Options non supportees par la version installee
     unsupported = [a for a in args if not is_option_supported(a, supported_options)]

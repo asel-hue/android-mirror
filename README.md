@@ -117,6 +117,9 @@ Logique pure dans `scrcpy_cmd.py` (commande) et `device_lists.py` (listes), inte
 | `--keep-active` + `--stay-awake` | `--stay-awake` retiré ; les deux cases se décochent mutuellement |
 | `--audio-dup` | force `--audio-source=playback` ; ignoré sans audio |
 | Audio RAW + enregistrement MP4 | codec par défaut pour l'enregistrement |
+| VP8 + enregistrement MP4 | codec vidéo par défaut pour l'enregistrement (« Recording to MP4 container does not support VP8 video ») |
+| Décodage GPU forcé (`--hwdec=d3d11va`) + enregistrement sans fenêtre | non transmis (« Hardware decoding requires video playback ») |
+| Recadrage + écran virtuel redimensionnable | recadrage ignoré (« --crop is not compatible with -x/--flex-display ») |
 | OTG | commande dédiée : `--otg`, serial USB, manette en AOA, touche MOD, fenêtre ; ni vidéo, ni audio, ni adb |
 
 Listes lues sur le téléphone (bouton ↻, en arrière-plan, mises en cache par appareil pour la session) : `--list-apps`, `--list-displays`, `--list-cameras`, `--list-camera-sizes`, `--list-encoders` (lecture seule ; exemples réels dans `tests/data/list_*.txt`).

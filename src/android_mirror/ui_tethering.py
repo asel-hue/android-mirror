@@ -21,6 +21,7 @@ import os
 import subprocess
 import sys
 import threading
+import time
 import tkinter as tk
 from tkinter import ttk
 
@@ -32,6 +33,7 @@ CARD_TITLE = "Partage de connexion internet (USB)"
 STATE_LABELS = {'idle': "Inactif", 'installing': "Installation…", 'starting': "Démarrage…",
                 'waiting': "En attente du téléphone…", 'active': "Actif",
                 'stopping': "Arrêt…"}
+TOGGLE_GUARD = 0.8  # s : clic sur « Désactiver » ignoré juste après « Activer » (double clic)
 
 
 class TetheringMixin:
@@ -253,6 +255,10 @@ class TetheringMixin:
 
     def tether_toggle(self):
         if self.tether_running():
+            # Double clic sur « Activer » : le 2e clic tombait sur « Désactiver » et arrêtait
+            # aussitôt le partage qui venait de démarrer
+            if time.monotonic() - getattr(self, '_tether_started_at', 0) < TOGGLE_GUARD:
+                return
             self.stop_tethering()
         elif not self.tether_installed():
             self.install_tethering()
@@ -350,6 +356,7 @@ class TetheringMixin:
             self.log(f"Partage de connexion : lancement de gnirehtet impossible : {e}", 'error')
             return
         self.tether_process = proc
+        self._tether_started_at = time.monotonic()
         self.tether_serial = serial
         self.tether_name = self._device_name(entry)
         self._tether_state = 'starting'

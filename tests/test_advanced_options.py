@@ -220,6 +220,39 @@ def test_raw_audio_not_recorded_in_mp4(help5):
     assert '--audio-codec=raw' in args
 
 
+def test_vp8_not_recorded_in_mp4(help5):
+    """« Recording to MP4 container does not support VP8 video » (scrcpy 5.0.1)"""
+    args, messages = build(help5, video_codec='vp8', extra=['--record=C:\\v\\a.MP4'])
+    assert '--video-codec=vp8' not in args
+    assert any('VP8' in m and lv == 'warning' for m, lv in messages)
+    args, _ = build(help5, video_codec='vp8', extra=['--record=C:\\v\\a.mkv'])
+    assert '--video-codec=vp8' in args
+    args, _ = build(help5, video_codec='vp9', extra=['--record=C:\\v\\a.mp4'])
+    assert '--video-codec=vp9' in args
+
+
+def test_hwdec_dropped_without_video_playback(help5):
+    """« Hardware decoding requires video playback » (enregistrement sans fenêtre)"""
+    args, _ = build(help5, hwdec='d3d11va', extra=['--record=a.mkv', '--no-window'])
+    assert '--hwdec=d3d11va' not in args
+    args, _ = build(help5, hwdec='disabled', extra=['--record=a.mkv', '--no-window'])
+    assert '--hwdec=disabled' in args
+    args, _ = build(help5, hwdec='d3d11va', extra=['--record=a.mkv'])
+    assert '--hwdec=d3d11va' in args
+
+
+def test_crop_not_with_flex_display(help5):
+    """« --crop is not compatible with -x/--flex-display »"""
+    args, messages = build(help5, new_display=True, flex_display=True, crop='100:100:0:0')
+    assert '--flex-display' in args
+    assert not any(a.startswith('--crop') for a in args)
+    assert any('Recadrage' in m for m, _ in messages)
+    # Écran virtuel fixe (lecture seule) : le recadrage reste possible
+    args, _ = build(help5, new_display=True, flex_display=True, no_control=True,
+                    crop='100:100:0:0')
+    assert '--crop=100:100:0:0' in args
+
+
 def test_record_orientation_only_when_recording(help5):
     args, _ = build(help5, record_orientation='90')
     assert not any(a.startswith('--record-orientation') for a in args)

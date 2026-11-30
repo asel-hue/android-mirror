@@ -386,6 +386,23 @@ def test_start_stop_cycle_with_fake_process(gui, fake_gnirehtet):
     assert 'Partage de connexion arrêté (Pixel 7)' in gui.status_text.get('1.0', 'end')
 
 
+def test_double_click_activate_does_not_stop(gui, fake_gnirehtet, monkeypatch):
+    """Double clic sur « Activer » : le 2e clic (bouton devenu « Désactiver ») est ignoré."""
+    from android_mirror import ui_tethering
+    script, marker = fake_gnirehtet
+    _install_fake(gui, script)
+    _devices(gui)
+    gui.tether_toggle()
+    proc = gui.tether_process
+    gui.tether_toggle()
+    assert gui.tether_process is proc and gui._tether_state != 'stopping'
+    assert pump(gui.root, lambda: gui._tether_state == 'active', 10)
+    monkeypatch.setattr(ui_tethering, 'TOGGLE_GUARD', 0)
+    gui.tether_toggle()                          # clic ultérieur : arrêt normal
+    assert pump(gui.root, lambda: gui.tether_process is None, 15)
+    assert 'ctrl-c' in marker.read_text(encoding='utf-8')
+
+
 def test_invalid_dns_refused(gui, fake_gnirehtet):
     script, _marker = fake_gnirehtet
     _install_fake(gui, script)
