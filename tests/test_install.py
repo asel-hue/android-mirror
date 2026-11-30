@@ -203,7 +203,8 @@ def test_make_version_file(tmp_path):
     except ImportError:
         return
     info = load_version_info_from_text_file(out)
-    assert info.ffi.fileVersionMS == (1 << 16) | 1
+    major, minor = mvf.version_tuple(__version__)[:2]
+    assert info.ffi.fileVersionMS == (major << 16) | minor
 
 
 def test_version_and_install_card_in_ui(gui):
