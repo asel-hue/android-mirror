@@ -36,6 +36,7 @@ jobs:
           --version-file "build/version_info.txt"
           --add-data "icon.ico;."
           --add-data "icon_512.png;."
+          --add-data "AIDE.html;."
           --paths src
           src/AndroidMirror.pyw
 

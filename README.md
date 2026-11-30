@@ -53,7 +53,7 @@ Rien n'est écrit à côté de l'exe (qui peut se trouver dans un dossier synchr
 | Enregistrements vidéo | `Vidéos\Android Mirror\` |
 | Captures d'écran | `Images\Android Mirror\` |
 
-Si les dossiers Vidéos / Images sont redirigés vers OneDrive (sauvegarde des dossiers OneDrive), les enregistrements et captures vont dans `%LOCALAPPDATA%\AndroidMirror\recordings\` et `screenshots\` pour ne pas envoyer l'écran du téléphone dans le cloud. Les deux dossiers se changent dans l'onglet Configuration (carte *Enregistrement*, boutons **Parcourir…** et **Dossier des captures…**). L'onglet Diagnostic affiche le dossier des données (bouton **Ouvrir le dossier des données**).
+Si les dossiers Vidéos / Images sont redirigés vers OneDrive (sauvegarde des dossiers OneDrive), les enregistrements et captures vont dans `%LOCALAPPDATA%\AndroidMirror\recordings\` et `screenshots\` pour ne pas envoyer l'écran du téléphone dans le cloud. Les deux dossiers se changent dans l'onglet Configuration (carte *Enregistrement*, boutons **Parcourir…** et **Dossier des captures…**). L'onglet Aide (carte *Emplacements*) affiche le dossier des données (bouton **Ouvrir le dossier des données**).
 
 **Mode portable** : créez un fichier vide `portable.txt` à côté de l'exe (ou un fichier `portable` dans `AndroidMirror_data\`) pour tout garder dans `AndroidMirror_data\` à côté de l'exe (ancien comportement, clé USB…).
 

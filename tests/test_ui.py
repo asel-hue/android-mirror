@@ -159,3 +159,20 @@ def test_recording_graceful_stop(gui, tmp_path):
     assert str(gui.record_mp4_btn.cget('state')) == 'normal'
     # le lecteur de sortie signale le code de fin (laisser son after() s'executer)
     assert pump(gui.root, lambda: 'arrêté (code 42)' in gui.status_text.get('1.0', 'end'), 5)
+
+
+def test_on_closing_cancels_pending_after(gui):
+    """Fermeture : aucun after() en attente au moment de destroy() (sinon « invalid command
+    name ..._auto_refresh_tick » si des evenements sont traites apres la fermeture)."""
+    gui.root.after(5000, lambda: None)          # comme _auto_refresh_tick / _ui_tick
+    assert gui.root.tk.call('after', 'info')
+    seen = {}
+    real_destroy = gui.root.destroy
+
+    def destroy():
+        seen['pending'] = gui.root.tk.splitlist(gui.root.tk.call('after', 'info'))
+        real_destroy()
+
+    gui.root.destroy = destroy
+    gui.on_closing()
+    assert seen['pending'] == ()

@@ -199,3 +199,21 @@ def test_drop_hint_in_placeholder(gui):
     gui._sync_placeholder()
     texts = [w.cget('text') for w in gui.placeholder.winfo_children() if w.winfo_class() == 'TLabel']
     assert gui.DROP_HINT in texts
+
+
+def test_gui_queue_paused_while_scrcpy_installing(gui, files, monkeypatch):
+    """Mise a jour de scrcpy lancee pendant un lot : les elements suivants attendent la fin
+    (adb arrete, adb.exe remplace) au lieu de relancer adb."""
+    from android_mirror import ui_devices
+    fake = FakeRun()
+    monkeypatch.setattr(ui_devices.subprocess, 'run', fake)
+    gui._populate_devices(gui.parse_adb_devices(ADB_SAMPLE))
+    assert gui.enqueue_transfers([files["photo 1.jpg"], files["notes"], files["APP.APK"]])
+    gui._adb_busy = True                         # le 1er transfert est deja lance
+    pump(gui.root, lambda: False, 1.5)
+    assert len(fake.calls) == 1
+    assert gui.transfer_queue.busy
+    gui._adb_busy = False
+    assert pump(gui.root, lambda: not gui.transfer_queue.busy, 10)
+    assert len(fake.calls) == 3
+    assert "Transferts terminés : 3 réussi(s)" in _log_text(gui)

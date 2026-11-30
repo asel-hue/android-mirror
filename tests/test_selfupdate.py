@@ -490,3 +490,26 @@ def test_ui_manual_check(gui, monkeypatch):
     gui.check_app_update_clicked()
     assert pump(gui.root, lambda: "hors ligne" in gui.app_update_status.cget('text'), 5)
     assert str(gui.app_update_check_btn.cget('state')) == 'normal'
+
+
+def test_ui_install_refused_while_scrcpy_installing(gui, monkeypatch, tmp_path):
+    """Mise a jour de scrcpy en cours (_adb_busy) : la fermeture de l'application couperait
+    l'installation des fichiers de scrcpy -> refus, avant et apres le telechargement."""
+    monkeypatch.setattr(sys, 'frozen', True, raising=False)
+    gui.app_update_info = _info()
+    gui._adb_busy = True
+    shown = []
+    from tkinter import messagebox
+    monkeypatch.setattr(messagebox, 'showwarning', lambda *a, **k: shown.append(a))
+    monkeypatch.setattr(messagebox, 'showerror', lambda *a, **k: shown.append(a))
+    monkeypatch.setattr(messagebox, 'askyesno', lambda *a, **k: pytest.fail("confirmation"))
+    gui.install_app_update()
+    assert len(shown) == 1 and not gui._app_update_busy
+    # telechargement termine alors qu'une installation de scrcpy a demarre entre-temps
+    temp_dir = tmp_path / (selfupdate.TEMP_PREFIX + "x")
+    temp_dir.mkdir()
+    monkeypatch.setattr(selfupdate, 'schedule_update', lambda *a, **k: pytest.fail("script"))
+    monkeypatch.setattr(type(gui), 'on_closing', lambda self: pytest.fail("fermeture"))
+    gui._app_update_ready(str(temp_dir / 'new.exe'), str(temp_dir), str(tmp_path / 'a.exe'), '9.9.9')
+    assert len(shown) == 2 and not temp_dir.exists()
+    gui._adb_busy = False

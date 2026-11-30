@@ -54,7 +54,7 @@ if errorlevel 1 (
 )
 
 REM --noupx : pas de compression UPX (source de faux positifs antivirus)
-python -m PyInstaller --noconfirm --onefile --windowed --noupx --name "Android Mirror" --icon="..\icon.ico" --version-file "build\version_info.txt" --add-data "..\icon.ico;." --add-data "..\icon_512.png;." --paths . AndroidMirror.pyw
+python -m PyInstaller --noconfirm --onefile --windowed --noupx --name "Android Mirror" --icon="..\icon.ico" --version-file "build\version_info.txt" --add-data "..\icon.ico;." --add-data "..\icon_512.png;." --add-data "..\AIDE.html;." --paths . AndroidMirror.pyw
 
 if not exist "dist\Android Mirror.exe" (
     echo.

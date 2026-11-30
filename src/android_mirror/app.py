@@ -756,7 +756,22 @@ class ScrcpyGUI(TabsMixin, ProfilesMixin, DevicesMixin, MirrorMixin, EmbedMixin,
         # Ne pas laisser un scrcpy orphelin (ecran du telephone reste eteint)
         self.stop_embedded_scrcpy(quiet=True)
         self.teardown_file_drop()       # procedure de fenetre d'origine restauree
+        self._cancel_pending_after()
         self.root.destroy()
+
+    def _cancel_pending_after(self):
+        """Annule les after() en attente (_ui_tick, _auto_refresh_tick, minuterie REC...) :
+        destroy() supprime leurs commandes Tcl, et un after declenche ensuite (evenements
+        traites apres la fermeture) afficherait « invalid command name ..._auto_refresh_tick »."""
+        try:
+            pending = self.root.tk.splitlist(self.root.tk.call('after', 'info'))
+        except tk.TclError:
+            return
+        for after_id in pending:
+            try:
+                self.root.tk.call('after', 'cancel', after_id)
+            except tk.TclError:
+                pass
 
     def log(self, message, level='info'):
         """Ajoute un message au journal (tiroir) et a la barre d'etat"""
@@ -864,7 +879,8 @@ class ScrcpyGUI(TabsMixin, ProfilesMixin, DevicesMixin, MirrorMixin, EmbedMixin,
 
     def show_help(self):
         """Ouvre l'aide"""
-        help_file = os.path.join(self.scrcpy_dir, "AIDE.html")
+        # AIDE.html est embarque dans l'exe (--add-data) ; a la racine du depot en mode source
+        help_file = paths.resource_path("AIDE.html")
         if os.path.exists(help_file):
             os.startfile(help_file)
         else:

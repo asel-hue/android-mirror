@@ -313,3 +313,21 @@ def test_panel_toggle_persisted(gui):
     assert cfgfile.read_settings(gui.config_file, gui.scrcpy_dir)['quick_panel_open'] is False
     gui.toggle_quick_panel()
     assert gui.quick_body.winfo_manager()
+
+
+def test_adb_actions_refused_while_scrcpy_installing(gui):
+    """Installation / mise a jour de scrcpy (adb arrete, adb.exe remplace) : les commandes
+    rapides via adb (boutons et Ctrl+H...) ne relancent pas adb."""
+    gui._populate_devices(gui.parse_adb_devices(ADB_SAMPLE))
+    gui.take_screenshot = lambda: gui.adb_calls.append(['adb', 'screencap'])
+    gui._adb_busy = True
+    gui.root.clipboard_clear()
+    gui.root.clipboard_append("abc")
+    for action_id in ('home', 'notifications', 'clipboard', 'screenshot'):
+        gui.run_quick_action(action_id)
+    pump(gui.root, lambda: False, 0.3)
+    assert _adb_calls(gui) == []
+    assert "impossible pendant l’installation de scrcpy" in gui.status_text.get('1.0', 'end')
+    gui._adb_busy = False
+    gui.run_quick_action('home')
+    assert pump(gui.root, lambda: len(_adb_calls(gui)) == 1, 5)

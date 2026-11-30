@@ -67,6 +67,12 @@ class DevicesMixin:
         """Exécute une commande (liste d'arguments) en arrière-plan.
         on_error(message) remplace le message d'erreur du journal si la commande ne peut
         pas s'executer (introuvable, delai depasse)."""
+        def to_tk(func):
+            try:
+                self.root.after(0, func)
+            except (RuntimeError, tk.TclError):
+                pass  # fenetre fermee pendant la commande (transfert, adb connect...)
+
         def worker():
             try:
                 result = subprocess.run(cmd, capture_output=True, text=not binary,
@@ -77,12 +83,12 @@ class DevicesMixin:
             except Exception as e:
                 err = str(e)
                 if on_error:
-                    self.root.after(0, lambda: on_error(err))
+                    to_tk(lambda: on_error(err))
                 else:
-                    self.root.after(0, lambda: self.log(f"Erreur : {err}", 'error'))
+                    to_tk(lambda: self.log(f"Erreur : {err}", 'error'))
                 return
             if callback:
-                self.root.after(0, lambda: callback(result))
+                to_tk(lambda: callback(result))
 
         thread = threading.Thread(target=worker, daemon=True)
         thread.start()
@@ -255,6 +261,11 @@ class DevicesMixin:
 
     def _transfer_next(self):
         queue = self.transfer_queue
+        if self._adb_busy and queue.current is None and queue.pending:
+            # Installation / mise a jour de scrcpy en cours (adb arrete, adb.exe remplace) :
+            # reprendre la file ensuite plutot que de relancer adb maintenant
+            self.root.after(1000, self._transfer_next)
+            return
         item = queue.next()
         if item is None:
             if not queue.busy:

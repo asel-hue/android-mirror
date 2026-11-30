@@ -197,6 +197,12 @@ class AppUpdateMixin:
                                    "Arrêtez l’enregistrement avant de mettre à jour Android "
                                    "Mirror (l’application doit redémarrer).", parent=self.root)
             return
+        if getattr(self, '_adb_busy', False):
+            messagebox.showwarning("Installation de scrcpy en cours",
+                                   "Attendez la fin de l’installation (ou de la mise à jour) de "
+                                   "scrcpy avant de mettre à jour Android Mirror (l’application "
+                                   "doit redémarrer).", parent=self.root)
+            return
         target = selfupdate.target_exe()
         try:
             selfupdate.check_target_writable(target)
@@ -245,6 +251,11 @@ class AppUpdateMixin:
             shutil.rmtree(temp_dir, ignore_errors=True)
             self._app_update_failed("Un enregistrement est en cours : arrêtez-le puis "
                                     "relancez la mise à jour.")
+            return
+        if getattr(self, '_adb_busy', False):  # installation de scrcpy lancée entre-temps :
+            shutil.rmtree(temp_dir, ignore_errors=True)  # la fermeture la couperait
+            self._app_update_failed("L’installation de scrcpy est en cours : attendez sa fin "
+                                    "puis relancez la mise à jour.")
             return
         self._set_app_update_status("Redémarrage d’Android Mirror…")
         self.stop_embedded_scrcpy(quiet=True)

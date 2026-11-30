@@ -142,6 +142,8 @@ class QuickActionsMixin:
         if action.kind == 'clipboard':
             self.send_clipboard_to_phone()
             return
+        if self._quick_adb_blocked(action.label):
+            return
         serial = self.get_selected_serial()
         if not serial:
             self.log(f"{action.label} : aucun appareil prêt", 'warning')
@@ -150,6 +152,14 @@ class QuickActionsMixin:
             self.take_screenshot()
             return
         self._run_quick_adb(action.label, qa.action_command(action, self.scrcpy_dir, serial))
+
+    def _quick_adb_blocked(self, label):
+        """True (et avertissement) pendant l'installation / la mise à jour de scrcpy : adb est
+        arrêté et adb.exe remplacé, une commande relancerait le serveur (fichier verrouillé)."""
+        if getattr(self, '_adb_busy', False):
+            self.log(f"{label} : impossible pendant l’installation de scrcpy", 'warning')
+            return True
+        return False
 
     def _run_quick_adb(self, label, cmd):
         def done(result):
@@ -170,6 +180,8 @@ class QuickActionsMixin:
         hwnd = self._mirror_window()
         if hwnd:
             self._send_mirror_shortcut(hwnd, 'V', True, label)
+            return
+        if self._quick_adb_blocked(label):
             return
         serial = self.get_selected_serial()
         if not serial:
