@@ -130,6 +130,8 @@ class TabsMixin:
         self.devices_empty_label = ttk.Label(list_frame, text="Aucun appareil détecté",
                                              style='Placeholder.Muted.TLabel')
         self.devices_empty_label.place(relx=0.5, rely=0.5, anchor='center')
+        # Profil du telephone selectionne : nom, Renommer / Oublier, reconnexion Wi-Fi
+        self.create_profile_row(devices_frame)
 
         btn_frame = ttk.Frame(devices_frame, style='CardBody.TFrame')
         btn_frame.pack(fill=tk.X, pady=(px(12), 0))

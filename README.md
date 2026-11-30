@@ -11,6 +11,7 @@ Interface Windows (Python/Tkinter) pour afficher et contrôler un téléphone An
 - **Miroir intégré** dans la fenêtre de l'application, ou dans une fenêtre séparée / plein écran (mode présentation).
 - **USB ou Wi-Fi** : mode classique `adb tcpip` ou appairage sans câble Android 11+ (`adb pair`), mémoire des dernières IP.
 - **Plusieurs appareils** : liste avec le modèle (« Pixel 7 · USB »), actualisation automatique.
+- **Profils par téléphone** : nom personnalisé, réglages de miroir propres à chaque téléphone, reconnexion Wi-Fi automatique (voir [Profils](#profils)).
 - **Source** : écran ou caméra (avant/arrière), son du téléphone ou micro, écran virtuel, lancement direct d'une application.
 - **Entrées** : clavier physique (UHID, bonne disposition AZERTY), souris, mode lecture seule.
 - **Enregistrement** MP4/MKV avec bouton STOP (fichier finalisé proprement) et indicateur REC ; capture d'écran.
@@ -47,7 +48,7 @@ Rien n'est écrit à côté de l'exe (qui peut se trouver dans un dossier synchr
 
 | Données | Emplacement par défaut |
 |---|---|
-| Configuration (`config.ini`, dernières IP), scrcpy/adb, journaux | `%LOCALAPPDATA%\AndroidMirror\` |
+| Configuration (`config.ini` : réglages, profils des téléphones, dernières IP), scrcpy/adb, journaux | `%LOCALAPPDATA%\AndroidMirror\` |
 | Enregistrements vidéo | `Vidéos\Android Mirror\` |
 | Captures d'écran | `Images\Android Mirror\` |
 
@@ -62,6 +63,17 @@ Si les dossiers Vidéos / Images sont redirigés vers OneDrive (sauvegarde des d
 1. **Mode développeur** : Paramètres › À propos du téléphone › touchez 7 fois « Numéro de build ».
 2. **Débogage USB** : Paramètres › Options pour les développeurs › activez « Débogage USB » (et « Débogage sans fil » pour le Wi-Fi).
 3. Branchez le câble et acceptez « Autoriser le débogage USB » sur le téléphone (cochez « Toujours autoriser »).
+
+## Profils
+
+Chaque téléphone a son **profil**, enregistré dans `config.ini` (sections `[profile:<clé>]`, à côté des réglages globaux : un seul fichier, sauvegardé automatiquement, copié tel quel par la migration et le mode portable).
+
+- **Identification** : la clé est le serial USB. En Wi-Fi le serial « IP:port » change : l'application lit `ro.serialno` (`adb shell getprop ro.serialno`, lecture seule) pour retrouver le profil du même téléphone et mémorise la correspondance ; si la lecture échoue, le profil est associé au modèle.
+- **Réglages par téléphone** : résolution max, débit, FPS max, éteindre l'écran, rester éveillé, afficher les touches, son (désactivé / source), source vidéo et caméra, écran virtuel et sa taille, application à lancer, clavier, souris, lecture seule (liste `PROFILE_SETTINGS` de `profiles.py`). Restent **globaux** : dossiers d'enregistrement et de captures, plein écran, toujours au premier plan, touche MOD, enregistrement sans fenêtre, mises à jour.
+- **Changement d'appareil** : à la sélection d'un téléphone (liste ou sélecteur de l'onglet Écran), son profil est chargé dans l'onglet Configuration (« Réglages de : Pixel pro ») et les modifications y sont enregistrées. Sans téléphone prêt, ou tant qu'un appareil Wi-Fi n'est pas identifié, c'est le **profil par défaut** (section `[settings]`).
+- **Nouveau téléphone / migration** : un téléphone vu pour la première fois reçoit une copie du profil par défaut. Au premier lancement de cette version, les réglages existants deviennent ce profil par défaut : le premier téléphone retrouve donc exactement ses réglages.
+- **Renommer…** : nom affiché dans la liste, la barre d'état, l'onglet Écran et le Diagnostic. **Oublier ce téléphone** (après confirmation) supprime nom, réglages et dernière adresse Wi-Fi ; le téléphone, s'il est branché, repart des réglages par défaut.
+- **Reconnexion Wi-Fi automatique** (case dans la carte *Appareils* et dans le dialogue *Connexion Wi-Fi*) : après une connexion Wi-Fi réussie, l'adresse `IP:port` est mémorisée dans le profil. Si la case est cochée et que le téléphone est absent, l'application lance `adb connect IP:port` en arrière-plan au démarrage puis lors de l'actualisation automatique : au plus une tentative toutes les 30 s par téléphone, intervalle doublé à chaque échec (jusqu'à 10 min), une seule ligne dans le journal par série d'échecs. `adb tcpip` n'est **jamais** lancé automatiquement : le mode Wi-Fi doit avoir été activé une fois (mode classique) ou le débogage sans fil doit être actif sur le téléphone (le port change alors à chaque activation).
 
 ## Raccourcis
 
@@ -119,6 +131,8 @@ src/android_mirror/            package de l'application
   migration.py                 copie de l'ancien AndroidMirror_data au premier lancement
   config.py                    lecture/écriture/migration de config.ini
   adb.py, scrcpy_cmd.py        commandes adb et scrcpy (fonctions pures)
+  profiles.py                  profils par téléphone, correspondance Wi-Fi (ro.serialno), reconnexion
+  ui_profiles.py               profils dans l'interface : chargement, Renommer/Oublier, adb connect auto
   transfers.py                 transferts APK/fichiers : classement, commandes, file d'attente
   dragdrop.py                  glisser-déposer Win32 (DragAcceptFiles, WM_DROPFILES, ctypes)
   updater.py, process.py       mise à jour de scrcpy, lancement/arrêt propre

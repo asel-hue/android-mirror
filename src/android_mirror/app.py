@@ -16,6 +16,7 @@ from .theme import COLORS, ICONS, Tooltip, apply_theme, set_dark_titlebar, style
 from .diagnostics import ERROR_SOLUTIONS
 from .ui_tabs import TabsMixin
 from .ui_devices import DevicesMixin
+from .ui_profiles import ProfilesMixin
 from .ui_mirror import MirrorMixin
 from .embed import EmbedMixin
 from .ui_updates import UpdatesMixin
@@ -24,7 +25,7 @@ from .ui_install import InstallMixin
 from .ui_selfupdate import AppUpdateMixin
 
 
-class ScrcpyGUI(TabsMixin, DevicesMixin, MirrorMixin, EmbedMixin, UpdatesMixin, DiagnosticMixin,
+class ScrcpyGUI(TabsMixin, ProfilesMixin, DevicesMixin, MirrorMixin, EmbedMixin, UpdatesMixin, DiagnosticMixin,
                 InstallMixin, AppUpdateMixin):
     # Choix proposes (valeur scrcpy, libelle affiche). 'auto' = option non transmise.
     VIDEO_SOURCES = cfgfile.VIDEO_SOURCES
@@ -152,6 +153,8 @@ class ScrcpyGUI(TabsMixin, DevicesMixin, MirrorMixin, EmbedMixin, UpdatesMixin, 
         # Dictionnaire des erreurs connues et solutions
         self.error_solutions = copy.deepcopy(ERROR_SOLUTIONS)
         
+        # Profils par telephone (voir profiles.py / ui_profiles.py)
+        self._init_profiles()
         self.load_config()
         self.setup_styles()
         self._apply_saved_geometry()
@@ -400,10 +403,6 @@ class ScrcpyGUI(TabsMixin, DevicesMixin, MirrorMixin, EmbedMixin, UpdatesMixin, 
         except Exception:
             pass
         return self.device_entries[0] if self.device_entries else None
-
-    @staticmethod
-    def _device_name(entry):
-        return (entry['model'] or entry['serial']) if entry else ''
 
     @staticmethod
     def _transport_label(entry):
@@ -668,7 +667,9 @@ class ScrcpyGUI(TabsMixin, DevicesMixin, MirrorMixin, EmbedMixin, UpdatesMixin, 
     # --- Liste des appareils <-> selecteur de l'onglet Ecran ---
 
     def _after_devices_changed(self):
-        """Rafraichit le selecteur d'appareil de l'onglet Ecran et l'etat de l'interface."""
+        """Charge le profil de l'appareil selectionne, rafraichit le selecteur d'appareil
+        de l'onglet Ecran et l'etat de l'interface."""
+        self._apply_active_profile()
         if hasattr(self, 'devices_empty_label'):
             if self.devices_listbox.size():
                 self.devices_empty_label.place_forget()
@@ -699,7 +700,7 @@ class ScrcpyGUI(TabsMixin, DevicesMixin, MirrorMixin, EmbedMixin, UpdatesMixin, 
                 self.devices_listbox.see(i)
                 break
         self.device_combo.selection_clear()
-        self._sync_ui()
+        self._after_devices_changed()
 
     def _toggle_recording(self):
         if self.is_recording():
@@ -790,21 +791,34 @@ class ScrcpyGUI(TabsMixin, DevicesMixin, MirrorMixin, EmbedMixin, UpdatesMixin, 
         """Charge la configuration"""
         self.migrate_old_config()
         values = cfgfile.read_settings(self.config_file, self.scrcpy_dir, self._allowed_values)
+        settings = {}
         for key, value in values.items():
             if key == 'last_ip':
-                self.config['ip_address'].set(value)
+                settings['ip_address'] = value
             elif key == 'recent_ips':
                 self.recent_ips = value
             else:
-                self.config[key].set(value)
+                settings[key] = value
+        # [settings] = profil par defaut ; [profile:*] = profils des telephones
+        self.active_profile_key = None
+        self._set_vars_quietly(settings)
+        self.default_profile = {k: self.config[k].get() for k in self.PROFILE_SETTINGS}
+        self.profile_store.load(self.config_file, self._allowed_values)
         self._config_loaded = True
+        if hasattr(self, 'devices_listbox'):
+            self._apply_active_profile()
 
     def save_config(self, quiet=False):
         """Sauvegarde la configuration (quiet=True : sauvegarde automatique, sans log de succes)"""
         try:
             settings = {key: self.config[key].get()
                         for key in self.BOOL_SETTINGS + self.STR_SETTINGS}
-            cfgfile.write_settings(self.config_file, settings,
+            # Reglages par appareil : ceux du profil par defaut (les controles affichent
+            # peut-etre le profil du telephone selectionne)
+            if self.active_profile_key is None:
+                self.default_profile = {k: self.config[k].get() for k in self.PROFILE_SETTINGS}
+            settings.update(self.default_profile)
+            cfgfile.write_settings(self.config_file, settings, profiles=self.profile_store,
                                    record_path=self.config['record_path'].get(),
                                    screenshot_path=self.config['screenshot_path'].get(),
                                    last_ip=self.config['ip_address'].get(),
@@ -816,8 +830,8 @@ class ScrcpyGUI(TabsMixin, DevicesMixin, MirrorMixin, EmbedMixin, UpdatesMixin, 
 
     def setup_autosave(self):
         """Sauvegarde automatique (differee) a chaque modification d'un reglage"""
-        for var in self.config.values():
-            var.trace_add('write', lambda *a: self._schedule_autosave())
+        for key, var in self.config.items():
+            var.trace_add('write', lambda *a, key=key: self._on_setting_changed(key))
 
     def _schedule_autosave(self):
         if not self._config_loaded:

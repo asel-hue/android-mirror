@@ -73,3 +73,10 @@ def parse_ip_route(output):
     if found:
         return sorted(found)[0][1]
     return None
+
+
+def connect_succeeded(output):
+    """True si la sortie de `adb connect` indique une connexion (« connected to »,
+    « already connected to »), False pour « failed to connect », « cannot connect »…"""
+    low = (output or '').lower()
+    return 'connected' in low and 'cannot' not in low and 'failed' not in low

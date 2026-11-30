@@ -105,8 +105,24 @@ def gui(tmp_path, monkeypatch):
     monkeypatch.setattr(G, "save_window_geometry", lambda self: None)
     monkeypatch.setattr(G, "refresh_devices", lambda self, event=None: None)
     monkeypatch.setattr(G, "detect_scrcpy_options", lambda self: None)
+    # Aucune commande adb reelle (un vrai telephone peut etre branche) : subprocess.run de
+    # run_command est remplace par un faux (appels dans app.adb_calls, echec "device not
+    # found") ; les tests peuvent le remplacer. Lecture de ro.serialno et reconnexion
+    # Wi-Fi automatiques neutralisees (test_profiles.py les reactive explicitement).
+    import subprocess
+    from android_mirror import ui_devices
+    calls = []
+
+    def fake_run(cmd, **kw):
+        calls.append(cmd)
+        return subprocess.CompletedProcess(cmd, 1, "", "error: device not found")
+
+    monkeypatch.setattr(ui_devices.subprocess, "run", fake_run)
+    monkeypatch.setattr(G, "_resolve_wifi_serials", lambda self, entries: None)
+    monkeypatch.setattr(G, "_maybe_reconnect", lambda self, entries: [])
 
     app = G(root)
+    app.adb_calls = calls
     yield app
     try:
         root.destroy()

@@ -147,9 +147,10 @@ def read_settings(config_file, base_dir, allowed=allowed_values):
 
 
 def write_settings(config_file, settings, record_path, last_ip, recent_ips,
-                   screenshot_path=None):
+                   screenshot_path=None, profiles=None):
     """Écrit [settings] (en conservant [window]). `settings` : {cle: valeur} pour
-    BOOL_SETTINGS et STR_SETTINGS. Lève une exception en cas d'échec d'écriture."""
+    BOOL_SETTINGS et STR_SETTINGS. `profiles` : ProfileStore dont les sections
+    [profile:*] sont écrites dans la même opération. Lève une exception en cas d'échec."""
     config = configparser.ConfigParser(interpolation=None)
     # Charger existant pour preserver window geometry
     if os.path.exists(config_file):
@@ -168,6 +169,8 @@ def write_settings(config_file, settings, record_path, last_ip, recent_ips,
         config.set('settings', 'screenshot_path', screenshot_path)
     config.set('settings', 'last_ip', last_ip)
     config.set('settings', 'recent_ips', ','.join(recent_ips[:5]))
+    if profiles is not None:
+        profiles.write_to(config)
     with open(config_file, 'w', encoding='utf-8') as f:
         config.write(f)
 

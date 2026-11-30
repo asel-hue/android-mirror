@@ -52,7 +52,7 @@ class DevicesMixin:
         self._device_signature = [(e['serial'], e['state']) for e in entries]
         self.devices_listbox.delete(0, tk.END)
         for entry in entries:
-            self.devices_listbox.insert(tk.END, self.format_device(entry))
+            self.devices_listbox.insert(tk.END, self._device_label(entry))
         ready = [i for i, e in enumerate(entries) if e['state'] == 'device']
         keep = [i for i in ready if entries[i]['serial'] == previous]
         if keep or ready:
@@ -60,6 +60,7 @@ class DevicesMixin:
         elif entries:
             self.devices_listbox.selection_set(0)
         self._after_devices_changed()
+        self._resolve_wifi_serials(entries)
         return ready
 
     def run_command(self, cmd, callback=None, binary=False, timeout=60, on_error=None):
@@ -104,6 +105,7 @@ class DevicesMixin:
                 elif e['state'] == 'offline':
                     self.log("Appareil hors ligne détecté.", 'warning')
             ready = self._populate_devices(entries, previous)
+            self._maybe_reconnect(entries)
 
             if ready:
                 self.log(f"{len(ready)} appareil(s) prêt(s)", 'success')
@@ -151,6 +153,7 @@ class DevicesMixin:
             self._adb_ok = True  # adb repond de nouveau : retirer le bandeau "ADB ne repond pas"
             self._sync_ui()
         entries = self.parse_adb_devices(output)
+        self._maybe_reconnect(entries)
         signature = [(e['serial'], e['state']) for e in entries]
         if signature == self._device_signature:
             return
@@ -158,9 +161,9 @@ class DevicesMixin:
         new = dict(signature)
         for e in entries:
             if e['serial'] not in old:
-                self.log(f"Appareil connecté : {self.format_device(e)}", 'success')
+                self.log(f"Appareil connecté : {self._device_label(e)}", 'success')
             elif old[e['serial']] != e['state']:
-                self.log(f"État modifié : {self.format_device(e)}", 'info')
+                self.log(f"État modifié : {self._device_label(e)}", 'info')
         for serial in old:
             if serial not in new:
                 self.log(f"Appareil déconnecté : {serial}", 'warning')
@@ -330,13 +333,15 @@ class DevicesMixin:
             if dialog.winfo_exists():
                 dialog.destroy()
 
-        def after_connect_factory(host):
+        def after_connect_factory(host, profile_key=None):
             def after_connect(result):
                 output = (result.stdout or '').strip() or (result.stderr or '').strip()
-                low = output.lower()
-                if 'connected' in low and 'cannot' not in low and 'failed' not in low:
+                if adb.connect_succeeded(output):
                     self.log(f"Connecté à {host}", 'success')
                     self._remember_ip(host.split(':')[0])
+                    # IP:port memorise dans le profil (reconnexion automatique)
+                    address = host if ':' in host else f"{host}:5555"
+                    self._remember_wifi_connection(address, profile_key)
                     close_dialog()
                 else:
                     self.log(output or "Échec de connexion", 'error')
@@ -363,13 +368,15 @@ class DevicesMixin:
                 messagebox.showerror("Adresse invalide", f"« {ip} » n’est pas une adresse IP valide.", parent=dialog)
                 return
             self.log(f"Connexion à {ip}…")
+            usb_key = self.active_profile_key  # telephone branche en USB (mode classique)
 
             def after_tcpip(result):
                 if result.returncode != 0:
                     self.log("adb tcpip a échoué (téléphone branché en USB ?) : tentative de connexion directe", 'warning')
                 # adbd redemarre en mode TCP : lui laisser le temps avant de se connecter
                 self.root.after(2000, lambda: self.run_command(
-                    self.adb_cmd('connect', f"{ip}:5555", serial=False), after_connect_factory(ip)))
+                    self.adb_cmd('connect', f"{ip}:5555", serial=False),
+                    after_connect_factory(ip, usb_key)))
 
             self.run_command(self.adb_cmd('tcpip', '5555'), after_tcpip)
 
@@ -478,6 +485,10 @@ class DevicesMixin:
                    command=do_pair).pack(side=tk.LEFT)
         ttk.Button(pbtns, text="Connecter (port)", command=do_connect_port).pack(side=tk.LEFT, padx=(px(8), 0))
 
+        ttk.Checkbutton(outer, text="Reconnexion Wi-Fi automatique (mémorise l’adresse IP:port "
+                                    "dans le profil du téléphone)",
+                        variable=self.auto_reconnect_var, style='Page.TCheckbutton').pack(
+            anchor='w', pady=(0, px(12)))
         ttk.Button(outer, text="Fermer", command=close_dialog).pack(anchor='e')
 
     def disconnect_device(self):
