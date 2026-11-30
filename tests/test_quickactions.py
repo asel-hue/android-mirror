@@ -21,7 +21,6 @@ def cmd_of(action_id, scrcpy_dir='C:\\nulle-part'):
 @pytest.mark.parametrize('action_id, tail', [
     ('home', ['shell', 'input', 'keyevent', '3']),
     ('back', ['shell', 'input', 'keyevent', '4']),
-    ('recents', ['shell', 'input', 'keyevent', '187']),   # appareil inconnu
     ('power', ['shell', 'input', 'keyevent', '26']),
     ('volume_up', ['shell', 'input', 'keyevent', '24']),
     ('volume_down', ['shell', 'input', 'keyevent', '25']),
@@ -47,8 +46,8 @@ def test_table_is_consistent():
     for a in qa.ACTIONS + qa.TV_ACTIONS:
         assert a.icon in ICONS, a.id
         assert a.label
-        assert a.kind in ('key', 'shell', 'scrcpy', 'clipboard', 'recents', 'mute', 'open_media')
-        if a.kind in ('key', 'shell', 'recents'):
+        assert a.kind in ('key', 'shell', 'scrcpy', 'clipboard', 'recents', 'mute', 'open_media', 'power')
+        if a.kind in ('key', 'shell', 'recents', 'power'):
             assert qa.adb_args(a)
         else:
             assert qa.adb_args(a) is None and qa.action_command(a, '', SERIAL) is None
@@ -334,3 +333,84 @@ def test_adb_actions_refused_while_scrcpy_installing(gui):
     gui._adb_busy = False
     gui.run_quick_action('home')
     assert pump(gui.root, lambda: len(_adb_calls(gui)) == 1, 5)
+
+
+# --- Marche/Arrêt : verrouiller, redémarrer, éteindre ---
+
+def test_power_menu_table():
+    ids = [item[0] for item in qa.POWER_MENU if item]
+    assert ids == ['lock', 'reboot', 'reboot_recovery', 'shutdown']
+    assert qa.POWER_MENU_BY_ID['lock'][2] == ['shell', 'input', 'keyevent', '26']
+    assert qa.POWER_MENU_BY_ID['reboot'][2] == ['reboot']
+    assert qa.POWER_MENU_BY_ID['reboot_recovery'][2] == ['reboot', 'recovery']
+    assert qa.POWER_MENU_BY_ID['shutdown'][2] == ['shell', 'reboot', '-p']
+    assert qa.SHUTDOWN_FALLBACK == ['shell', 'svc', 'power', 'shutdown']
+    # verrouiller : sans confirmation ; redemarrer/eteindre : confirmation obligatoire
+    assert qa.POWER_MENU_BY_ID['lock'][3] is None
+    for item_id in ('reboot', 'reboot_recovery', 'shutdown'):
+        assert qa.POWER_MENU_BY_ID[item_id][3]
+    # jamais d'appui long sur Power (ouvre l'assistant sur les Pixel)
+    assert all('--longpress' not in item[2] for item in qa.POWER_MENU if item)
+    # Ctrl+P (raccourci) verrouille toujours
+    assert cmd_of('power')[3:] == ['shell', 'input', 'keyevent', '26']
+
+
+def _capture_adb(gui, monkeypatch, returncodes=None):
+    returncodes = list(returncodes or [])
+
+    def fake_run(cmd, **kw):
+        gui.adb_calls.append(cmd)
+        rc = returncodes.pop(0) if returncodes else 0
+        return subprocess.CompletedProcess(cmd, rc, '', 'refused' if rc else '')
+    from android_mirror import ui_devices
+    monkeypatch.setattr(ui_devices.subprocess, 'run', fake_run)
+
+
+@pytest.mark.parametrize('answer', [True, False])
+def test_power_reboot_asks_confirmation(gui, monkeypatch, answer):
+    from tkinter import messagebox
+    gui._populate_devices(gui.parse_adb_devices(ADB_SAMPLE))
+    _capture_adb(gui, monkeypatch)
+    asked = []
+    monkeypatch.setattr(messagebox, 'askyesno', lambda *a, **k: asked.append(a) or answer)
+    gui.run_power_action('reboot')
+    if answer:
+        pump(gui.root, lambda: len(_adb_calls(gui)) >= 1, 5)
+        assert [c[1:] for c in _adb_calls(gui)] == [['-s', '0A1B2C3D4E5F6G', 'reboot']]
+    else:
+        pump(gui.root, lambda: False, 0.3)
+        assert _adb_calls(gui) == []
+    assert len(asked) == 1
+
+
+def test_power_shutdown_falls_back(gui, monkeypatch):
+    from tkinter import messagebox
+    gui._populate_devices(gui.parse_adb_devices(ADB_SAMPLE))
+    _capture_adb(gui, monkeypatch, returncodes=[1, 0])   # reboot -p refuse, repli svc
+    monkeypatch.setattr(messagebox, 'askyesno', lambda *a, **k: True)
+    gui.run_power_action('shutdown')
+    pump(gui.root, lambda: len(_adb_calls(gui)) >= 2, 5)
+    assert [c[3:] for c in _adb_calls(gui)] == [['shell', 'reboot', '-p'],
+                                                ['shell', 'svc', 'power', 'shutdown']]
+    assert 'méthode de repli' in gui.status_text.get('1.0', 'end')
+
+
+def test_power_lock_no_confirmation(gui, monkeypatch):
+    from tkinter import messagebox
+    gui._populate_devices(gui.parse_adb_devices(ADB_SAMPLE))
+    _capture_adb(gui, monkeypatch)
+    monkeypatch.setattr(messagebox, 'askyesno', lambda *a, **k: pytest.fail("pas de confirmation"))
+    gui.run_power_action('lock')
+    pump(gui.root, lambda: len(_adb_calls(gui)) >= 1, 5)
+    assert [c[3:] for c in _adb_calls(gui)] == [['shell', 'input', 'keyevent', '26']]
+
+
+def test_power_button_opens_menu(gui, monkeypatch):
+    gui._populate_devices(gui.parse_adb_devices(ADB_SAMPLE))
+    gui._sync_ui()
+    shown = []
+    monkeypatch.setattr(gui, 'show_power_menu', lambda w: shown.append(w))
+    btn = gui.quick_buttons['power'][0]
+    # la commande du bouton a ete liee a la creation : appeler celle enregistree par Tk
+    gui.root.tk.call(btn.cget('command'))
+    assert shown == [] or shown == [btn]

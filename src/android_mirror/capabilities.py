@@ -214,13 +214,40 @@ def audio_forwarded(settings, caps):
 # --- Applications récentes et son ---
 
 def recents_keycode(caps):
-    if caps is not None and caps.sdk >= RECENT_APPS_KEY_MIN_SDK:
-        return KEYCODE_RECENT_APPS
+    # Teste sur un Pixel 7 Android 17 : ni 187 ni 312 (meme avec la source "keyboard")
+    # n'ouvrent l'apercu quand ils sont injectes par adb. On garde 187 comme repli
+    # (navigation 3 boutons / Android < 16 / Android TV).
     return KEYCODE_APP_SWITCH
 
 
+# Navigation par gestes (settings secure navigation_mode = 2) : on reproduit le geste
+# "balayer depuis le bas et maintenir", qui ouvre l'apercu sur toutes les versions recentes.
+# `input motionevent` existe depuis Android 11 (API 30). La taille utilisee est celle de
+# l'orientation courante ("cur=LxH" de dumpsys window displays), repli sur `wm size`.
+# Script valide sur le telephone (Pixel 7, Android 17) : l'apercu s'ouvre.
+MOTIONEVENT_MIN_SDK = 30
+RECENTS_GESTURE_SCRIPT = (
+    "m=$(settings get secure navigation_mode 2>/dev/null); "
+    "if [ \"$m\" = 2 ]; then "
+    "s=$(dumpsys window displays 2>/dev/null | grep -m1 -oE 'cur=[0-9]+x[0-9]+'); s=${s#cur=}; "
+    "if [ -z \"$s\" ]; then s=$(wm size | tail -n 1); s=${s##* }; fi; "
+    "w=${s%x*}; h=${s#*x}; x=$((w/2)); "
+    "input motionevent DOWN $x $((h-8)); "
+    "input motionevent MOVE $x $((h*92/100)); "
+    "input motionevent MOVE $x $((h*80/100)); "
+    "input motionevent MOVE $x $((h*68/100)); "
+    "input motionevent MOVE $x $((h*62/100)); "
+    "sleep 0.6; input motionevent UP $x $((h*62/100)); "
+    "else input keyevent " + str(KEYCODE_APP_SWITCH) + "; fi"
+)
+
+
 def recents_args(caps):
-    return ['shell', 'input', 'keyevent', str(recents_keycode(caps))]
+    """Arguments adb (sans adb ni -s) pour ouvrir les applications recentes."""
+    if caps is not None and (caps.tv or caps.sdk < MOTIONEVENT_MIN_SDK):
+        return ['shell', 'input', 'keyevent', str(KEYCODE_APP_SWITCH)]
+    # caps inconnu ou Android 11+ : le script choisit lui-meme geste ou touche
+    return ['shell', RECENTS_GESTURE_SCRIPT]
 
 
 def _volume_base(caps):

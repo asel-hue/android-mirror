@@ -154,11 +154,23 @@ def test_audio_forwarded():
 
 # --- Applications récentes ---
 
-@pytest.mark.parametrize('device_caps, code', [(None, '187'), (caps(33), '187'), (caps(35), '187'),
-                                               (caps(36), '312'), (PIXEL, '312')])
-def test_recents_command(device_caps, code):
+@pytest.mark.parametrize('device_caps', [caps(21), caps(29), TV])
+def test_recents_command_keyevent(device_caps):
+    # Android < 11 (pas de `input motionevent`) et Android TV : touche APP_SWITCH
     cmd = qa.action_command(qa.BY_ID['recents'], 'C:\\nulle-part', SERIAL, device_caps)
-    assert cmd == ['adb', '-s', SERIAL, 'shell', 'input', 'keyevent', code]
+    assert cmd == ['adb', '-s', SERIAL, 'shell', 'input', 'keyevent', '187']
+
+
+@pytest.mark.parametrize('device_caps', [None, caps(30), caps(35), caps(36), PIXEL])
+def test_recents_command_gesture_script(device_caps):
+    # Android 11+ : geste "balayer et maintenir" si navigation par gestes, sinon 187
+    cmd = qa.action_command(qa.BY_ID['recents'], 'C:\\nulle-part', SERIAL, device_caps)
+    assert cmd[:4] == ['adb', '-s', SERIAL, 'shell'] and len(cmd) == 5
+    script = cmd[4]
+    assert 'navigation_mode' in script and '"$m" = 2' in script
+    assert script.count('input motionevent') == 6 and 'DOWN' in script and 'UP' in script
+    assert 'else input keyevent 187; fi' in script
+    assert '312' not in script
     # jamais le raccourci scrcpy MOD+S (même touche 187, sans effet sur Android 16+)
     assert qa.BY_ID['recents'].kind == 'recents' and not qa.needs_mirror(qa.BY_ID['recents'])
 

@@ -27,8 +27,29 @@ _VOL_UP = QuickAction('volume_up', "Volume +", 'vol_up', 'key', 24, "MOD+Haut",
 _MUTE = QuickAction('mute', "Couper le son (média)", 'mute', 'mute', None, None, None, 1)
 _BACK = QuickAction('back', "Retour", 'back', 'key', 4, "MOD+B", ('<Control-b>', "Ctrl+B"), 0)
 _HOME = QuickAction('home', "Accueil", 'home', 'key', 3, "MOD+H", ('<Control-h>', "Ctrl+H"), 0)
-_POWER = QuickAction('power', "Marche/Arrêt (verrouiller l’écran)", 'power', 'key', 26, "MOD+P",
-                     ('<Control-p>', "Ctrl+P"), 3)
+_POWER = QuickAction('power', "Marche/Arrêt : verrouiller, redémarrer, éteindre…", 'power', 'power',
+                     26, "MOD+P", ('<Control-p>', "Ctrl+P (verrouiller)"), 3)
+
+# Menu du bouton Marche/Arrêt : (id, libellé, arguments adb, confirmation ou None).
+# L'appui long sur Power n'est pas utilisable : sur les Pixel il ouvre l'assistant (Gemini)
+# au lieu du menu d'arrêt (verifie sur Pixel 7, Android 17). On agit donc directement :
+# `adb reboot` est execute par adbd (aucune permission requise) ; l'extinction passe par
+# `reboot -p` du shell (droit REBOOT accorde a l'utilisateur shell), repli `svc power shutdown`.
+POWER_MENU = [
+    ('lock', "Verrouiller / allumer l’écran", ['shell', 'input', 'keyevent', '26'], None),
+    None,  # separateur
+    ('reboot', "Redémarrer le téléphone…", ['reboot'],
+     "Redémarrer le téléphone maintenant ?\n\nLe miroir sera coupé ; relancez-le une fois le "
+     "téléphone redémarré (le débogage USB reste autorisé)."),
+    ('reboot_recovery', "Redémarrer en mode recovery…", ['reboot', 'recovery'],
+     "Redémarrer en mode recovery ?\n\nMode de maintenance d'Android (réinitialisation, mises à "
+     "jour). À réserver aux utilisateurs avertis : le miroir ne fonctionne pas dans ce mode."),
+    ('shutdown', "Éteindre le téléphone…", ['shell', 'reboot', '-p'],
+     "Éteindre le téléphone maintenant ?\n\nIl faudra le rallumer avec son bouton physique : "
+     "l'application ne peut pas le rallumer à distance."),
+]
+POWER_MENU_BY_ID = {item[0]: item for item in POWER_MENU if item}
+SHUTDOWN_FALLBACK = ['shell', 'svc', 'power', 'shutdown']
 _CLIPBOARD = QuickAction('clipboard', "Envoyer le presse-papiers du PC au téléphone", 'clipboard',
                          'clipboard', None, "MOD+Maj+V", None, 4)
 _OPEN_MEDIA = QuickAction('open_media', "Ouvrir les captures et enregistrements", 'folder',
@@ -38,7 +59,7 @@ _OPEN_MEDIA = QuickAction('open_media', "Ouvrir les captures et enregistrements"
 ACTIONS = [
     _BACK, _HOME,
     # Le raccourci scrcpy MOD+S injecte KEYCODE_APP_SWITCH (187), sans effet sur Android 16+ :
-    # toujours adb, avec la touche adaptée à la version (capabilities.recents_keycode)
+    # toujours adb : geste ou touche selon la navigation (capabilities.recents_args)
     QuickAction('recents', "Applications récentes", 'recents', 'recents', None, None,
                 ('<Control-s>', "Ctrl+S"), 0),
     _VOL_DOWN, _VOL_UP, _MUTE,
@@ -94,7 +115,7 @@ def adb_args(action, caps=None):
     """Arguments adb (sans adb ni -s) d'une action 'key', 'shell' ou 'recents', sinon None."""
     if action.kind == 'recents':
         return capabilities.recents_args(caps)
-    if action.kind == 'key':
+    if action.kind in ('key', 'power'):  # 'power' : action par defaut = verrouiller (Ctrl+P)
         return ['shell', 'input', 'keyevent', str(action.payload)]
     if action.kind == 'shell':
         return ['shell'] + list(action.payload)

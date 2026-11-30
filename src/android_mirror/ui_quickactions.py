@@ -70,8 +70,11 @@ class QuickActionsMixin:
                                                     sticky='ew', pady=px(6))
                 grid_row += 1
             for col, action in enumerate(a for a in self._quick_actions if a.row == row):
-                btn = ttk.Button(self.quick_body, text=ICONS[action.icon], style='Page.Icon.TButton',
-                                 command=lambda a=action.id: self.run_quick_action(a))
+                btn = ttk.Button(self.quick_body, text=ICONS[action.icon], style='Page.Icon.TButton')
+                if action.kind == 'power':
+                    btn.configure(command=lambda b=btn: self.show_power_menu(b))
+                else:
+                    btn.configure(command=lambda a=action.id: self.run_quick_action(a))
                 btn.grid(row=grid_row, column=col, padx=px(1), pady=px(1), sticky='nsew')
                 self.quick_buttons[action.id] = (btn, Tooltip(btn, action.label))
             grid_row += 1
@@ -256,6 +259,62 @@ class QuickActionsMixin:
 
         self.run_command(self.adb_cmd(*capabilities.volume_get_args(caps), serial=serial),
                          callback=on_get, timeout=15, on_error=fail)
+
+    # --- Marche/Arrêt : verrouiller, redémarrer, éteindre ---
+
+    def show_power_menu(self, widget):
+        """Menu déroulant sous le bouton Marche/Arrêt."""
+        c = getattr(self, 'colors', {})
+        menu = tk.Menu(self.root, tearoff=0, bg=c.get('surface', '#2B2B2B'),
+                       fg=c.get('text', '#FFFFFF'), activebackground=c.get('accent', '#60CDFF'),
+                       activeforeground='#000000', bd=0)
+        for item in qa.POWER_MENU:
+            if item is None:
+                menu.add_separator()
+                continue
+            item_id, label = item[0], item[1]
+            menu.add_command(label=label, command=lambda i=item_id: self.run_power_action(i))
+        try:
+            menu.tk_popup(widget.winfo_rootx(), widget.winfo_rooty() + widget.winfo_height())
+        finally:
+            menu.grab_release()
+
+    def run_power_action(self, item_id):
+        """Verrouiller / redémarrer / éteindre (avec confirmation pour les deux derniers)."""
+        _id, label, args, confirm = qa.POWER_MENU_BY_ID[item_id]
+        if self._quick_adb_blocked(label):
+            return
+        serial = self.get_selected_serial()
+        if not serial:
+            self.log(f"{label} : aucun appareil prêt", 'warning')
+            return
+        if confirm:
+            from tkinter import messagebox
+            entry = next((e for e in getattr(self, 'device_entries', [])
+                          if e.get('serial') == serial), None)
+            name = self._device_name(entry) if entry and hasattr(self, '_device_name') else serial
+            if not messagebox.askyesno(label.rstrip('…'), f"{name}\n\n{confirm}", parent=self.root,
+                                       icon='warning', default='no'):
+                return
+            if self.is_recording():
+                self.log(f"{label} : arrêtez d’abord l’enregistrement en cours", 'warning')
+                return
+        cmd = self.adb_cmd(*args, serial=serial)
+        if item_id != 'shutdown':
+            self._run_quick_adb(label, cmd)
+            if item_id != 'lock':
+                self.log(f"{label.rstrip('…')} : commande envoyée", 'info')
+            return
+
+        def done(result):
+            if not qa.command_failed(result):
+                self.log("Extinction du téléphone demandée", 'info')
+                return
+            # Repli si `reboot -p` est refusé par cette version d'Android
+            self._run_quick_adb(label, self.adb_cmd(*qa.SHUTDOWN_FALLBACK, serial=serial))
+            self.log("Extinction du téléphone demandée (méthode de repli)", 'info')
+        self.run_command(cmd, callback=done, timeout=15,
+                         on_error=lambda err: self.log(f"{label} : échec ({err})", 'error'))
 
     def _quick_adb_blocked(self, label):
         """True (et avertissement) pendant l'installation / la mise à jour de scrcpy : adb est
