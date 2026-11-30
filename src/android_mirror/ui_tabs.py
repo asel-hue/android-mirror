@@ -143,14 +143,15 @@ class TabsMixin:
         ttk.Button(btn_frame, text="Redémarrer ADB", style='Ghost.TButton',
                    command=self.restart_adb).pack(side=tk.LEFT, padx=(px(8), 0))
 
-        # Transfert de fichiers (remplace le glisser-deposer : tkinterdnd2 non disponible)
+        # Transfert de fichiers (boutons, ou glisser-deposer sur la fenetre : dragdrop.py)
         files_frame = ttk.Frame(devices_frame, style='CardBody.TFrame')
         files_frame.pack(fill=tk.X, pady=(px(12), 0))
         ttk.Button(files_frame, text="Installer un APK…", command=self.install_apk).pack(side=tk.LEFT)
         ttk.Button(files_frame, text="Envoyer un fichier…", command=self.push_files).pack(
             side=tk.LEFT, padx=(px(8), 0))
-        ttk.Label(files_frame, text="Les fichiers vont dans /sdcard/Download/",
-                  style='Card.Muted.TLabel').pack(side=tk.LEFT, padx=(px(12), 0))
+        ttk.Label(files_frame, text=f"{self.DROP_HINT} · fichiers et dossiers vont dans /sdcard/Download/",
+                  style='Card.Muted.TLabel', wraplength=px(360), justify='left').pack(
+            side=tk.LEFT, padx=(px(12), 0))
 
         # === Lancement ===
         launch_frame = self.create_card(scrollable_frame, "Lancement")
@@ -512,8 +513,11 @@ class TabsMixin:
         icon_button(ICONS['capture'], "Capture d’écran", self.take_screenshot)
         self.toolbar_rec_btn, self.toolbar_rec_tip = icon_button(
             ICONS['rec'], "Enregistrer l’écran", self._toggle_recording)
-        icon_button(ICONS['apk'], "Installer un APK…", self.install_apk)
-        icon_button(ICONS['upload'], "Envoyer un fichier…", self.push_files)
+        icon_button(ICONS['apk'], f"Installer un APK… ({self.DROP_HINT.lower()})", self.install_apk)
+        icon_button(ICONS['upload'], "Envoyer un fichier… (ou glissez-le sur la fenêtre)",
+                    self.push_files)
+        ttk.Label(controls_frame, text="ou glissez-les sur la fenêtre",
+                  style='Muted.TLabel').pack(side=tk.LEFT, padx=(px(4), 0))
 
         # Selecteur d'appareil (synchronise avec la liste de l'onglet Configuration)
         # (rangee affichee seulement quand plusieurs appareils sont prets)

@@ -37,6 +37,9 @@ class ScrcpyGUI(TabsMixin, DevicesMixin, MirrorMixin, EmbedMixin, UpdatesMixin, 
     BOOL_SETTINGS = cfgfile.BOOL_SETTINGS
     STR_SETTINGS = cfgfile.STR_SETTINGS
 
+    # Glisser-deposer (DragAcceptFiles : pas d'evenement de survol, d'ou ce texte d'aide)
+    DROP_HINT = "Glissez un APK ou des fichiers sur la fenêtre"
+
     def __init__(self, root):
         self.root = root
         self.root.title("Android Mirror")
@@ -155,6 +158,7 @@ class ScrcpyGUI(TabsMixin, DevicesMixin, MirrorMixin, EmbedMixin, UpdatesMixin, 
         self.create_widgets()
         self.setup_autosave()
         self.setup_shortcuts()
+        self.setup_file_drop()
         for message, level in self._startup_messages:
             self.log(message, level)
         self.refresh_devices()
@@ -525,6 +529,9 @@ class ScrcpyGUI(TabsMixin, DevicesMixin, MirrorMixin, EmbedMixin, UpdatesMixin, 
             for i, (label, style, cmd) in enumerate(buttons):
                 ttk.Button(row, text=label, style=style, command=cmd).pack(
                     side=tk.LEFT, padx=(px(8) if i else 0, 0))
+        if not progress and not compact:
+            ttk.Label(self.placeholder, text=self.DROP_HINT, style='Placeholder.Muted.TLabel',
+                      justify='center').pack(pady=(px(20), 0))
         self.placeholder.place(relx=0.5, rely=0.5, anchor='center')
 
     def _infobar_spec(self):
@@ -742,6 +749,7 @@ class ScrcpyGUI(TabsMixin, DevicesMixin, MirrorMixin, EmbedMixin, UpdatesMixin, 
         self.save_window_geometry()
         # Ne pas laisser un scrcpy orphelin (ecran du telephone reste eteint)
         self.stop_embedded_scrcpy(quiet=True)
+        self.teardown_file_drop()       # procedure de fenetre d'origine restauree
         self.root.destroy()
 
     def log(self, message, level='info'):

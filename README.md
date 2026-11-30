@@ -14,7 +14,7 @@ Interface Windows (Python/Tkinter) pour afficher et contrôler un téléphone An
 - **Source** : écran ou caméra (avant/arrière), son du téléphone ou micro, écran virtuel, lancement direct d'une application.
 - **Entrées** : clavier physique (UHID, bonne disposition AZERTY), souris, mode lecture seule.
 - **Enregistrement** MP4/MKV avec bouton STOP (fichier finalisé proprement) et indicateur REC ; capture d'écran.
-- **Fichiers** : installer un APK, envoyer des fichiers dans `/sdcard/Download/`.
+- **Fichiers** : installer un APK, envoyer des fichiers dans `/sdcard/Download/`, par les boutons ou par **glisser-déposer** depuis l'Explorateur sur la fenêtre : `.apk` → `adb install -r`, autres fichiers et dossiers → `adb push` vers `/sdcard/Download/` (appareil sélectionné). Plusieurs éléments sont traités l'un après l'autre (« Envoi 2/5 : photo.jpg… » dans la barre d'état et le journal) avec un récapitulatif à la fin ; les paquets fractionnés `.apks`/`.xapk` ne sont pas pris en charge. Déposé sur le miroir intégré, un fichier est traité par scrcpy lui-même (APK installé, autre fichier envoyé).
 - **Mise à jour de scrcpy intégrée** : téléchargement depuis GitHub, vérification SHA-256, restauration automatique en cas d'échec.
 - **Diagnostic** : détection des erreurs courantes (appareil non autorisé, hors ligne, ADB…) avec solutions.
 - Thème sombre style Windows 11, compatible écrans haute résolution, réglages sauvegardés automatiquement.
@@ -119,6 +119,8 @@ src/android_mirror/            package de l'application
   migration.py                 copie de l'ancien AndroidMirror_data au premier lancement
   config.py                    lecture/écriture/migration de config.ini
   adb.py, scrcpy_cmd.py        commandes adb et scrcpy (fonctions pures)
+  transfers.py                 transferts APK/fichiers : classement, commandes, file d'attente
+  dragdrop.py                  glisser-déposer Win32 (DragAcceptFiles, WM_DROPFILES, ctypes)
   updater.py, process.py       mise à jour de scrcpy, lancement/arrêt propre
   diagnostics.py               erreurs connues et solutions
 src/CREER_EXE_PORTABLE.bat     build de l'exe (PyInstaller)

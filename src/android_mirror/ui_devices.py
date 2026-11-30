@@ -10,7 +10,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
 from datetime import datetime
 
-from . import adb
+from . import adb, transfers
 from .theme import set_dark_titlebar
 
 
@@ -62,8 +62,10 @@ class DevicesMixin:
         self._after_devices_changed()
         return ready
 
-    def run_command(self, cmd, callback=None, binary=False, timeout=60):
-        """Exécute une commande (liste d'arguments) en arrière-plan"""
+    def run_command(self, cmd, callback=None, binary=False, timeout=60, on_error=None):
+        """Exécute une commande (liste d'arguments) en arrière-plan.
+        on_error(message) remplace le message d'erreur du journal si la commande ne peut
+        pas s'executer (introuvable, delai depasse)."""
         def worker():
             try:
                 result = subprocess.run(cmd, capture_output=True, text=not binary,
@@ -71,11 +73,15 @@ class DevicesMixin:
                                        cwd=self.scrcpy_dir if os.path.isdir(self.scrcpy_dir) else None,
                                        timeout=timeout,
                                        creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == 'win32' else 0)
-                if callback:
-                    self.root.after(0, lambda: callback(result))
             except Exception as e:
                 err = str(e)
-                self.root.after(0, lambda: self.log(f"Erreur : {err}", 'error'))
+                if on_error:
+                    self.root.after(0, lambda: on_error(err))
+                else:
+                    self.root.after(0, lambda: self.log(f"Erreur : {err}", 'error'))
+                return
+            if callback:
+                self.root.after(0, lambda: callback(result))
 
         thread = threading.Thread(target=worker, daemon=True)
         thread.start()
@@ -160,50 +166,128 @@ class DevicesMixin:
                 self.log(f"Appareil déconnecté : {serial}", 'warning')
         self._populate_devices(entries, self.get_selected_serial())
 
+    # --- Transferts (boutons et glisser-deposer : meme file d'attente sequentielle) ---
+
     def install_apk(self):
         """Installe un APK sur l'appareil selectionne (adb install -r)"""
-        serial = self.get_selected_serial()
-        if not serial:
-            self.log("Aucun appareil prêt pour installer un APK", 'warning')
+        if not self._transfer_serial("installer un APK"):
             return
         path = filedialog.askopenfilename(title="Installer un APK",
                                           filetypes=[("Applications Android", "*.apk"), ("Tous", "*.*")])
-        if not path:
-            return
-        name = os.path.basename(path)
-        self.log(f"Installation de {name} sur {serial}…", 'info')
-
-        def on_result(result):
-            out = ((result.stdout or '') + (result.stderr or '')).strip()
-            if result.returncode == 0 and 'Success' in out:
-                self.log(f"APK installé : {name}", 'success')
-            else:
-                last = out.splitlines()[-1] if out else f"code {result.returncode}"
-                self.log(f"Échec de l’installation de {name} : {last}", 'warning')
-
-        self.run_command(self.adb_cmd('install', '-r', path, serial=serial), on_result, timeout=600)
+        if path:
+            self.enqueue_transfers([path])
 
     def push_files(self):
         """Envoie un ou plusieurs fichiers vers /sdcard/Download/"""
+        if not self._transfer_serial("envoyer un fichier"):
+            return
+        paths = filedialog.askopenfilenames(title=f"Envoyer vers {transfers.REMOTE_DIR}")
+        if paths:
+            self.enqueue_transfers(list(paths))
+
+    def setup_file_drop(self):
+        """Glisser-deposer depuis l'Explorateur sur la fenetre (Win32, voir dragdrop.py)."""
+        self.file_drop = None
+        if sys.platform != 'win32':
+            return
+        from .dragdrop import FileDropHandler
+        handler = FileDropHandler(self.root, self.on_files_dropped)
+        self.file_drop = handler
+
+        def try_install(attempt=0):
+            try:
+                if handler.install() or attempt >= 20:
+                    return
+            except Exception as e:
+                self.log(f"Glisser-déposer indisponible : {e}", 'warning')
+                return
+            # cadre Win32 pas encore cree (fenetre pas encore affichee) : reessayer
+            self.root.after(250, lambda: try_install(attempt + 1))
+
+        try_install()
+
+    def teardown_file_drop(self):
+        handler = getattr(self, 'file_drop', None)
+        if handler is not None:
+            try:
+                handler.uninstall()
+            except Exception:
+                pass
+
+    def on_files_dropped(self, paths, point=None):
+        """Fichiers deposes sur la fenetre (thread Tk)."""
+        names = ", ".join(transfers.display_name(p) for p in paths[:3])
+        more = f" (+{len(paths) - 3})" if len(paths) > 3 else ''
+        self.log(f"Glisser-déposer : {names}{more}", 'info')
+        self.enqueue_transfers(paths)
+
+    def _transfer_serial(self, action):
         serial = self.get_selected_serial()
         if not serial:
-            self.log("Aucun appareil prêt pour envoyer un fichier", 'warning')
+            self.log(f"Aucun appareil prêt : impossible d’{action}. Branchez le téléphone "
+                     "(débogage USB autorisé) ou connectez-le en Wi-Fi.", 'warning')
+        elif self._adb_busy:
+            self.log("Transfert impossible pendant l’installation de scrcpy", 'warning')
+            return None
+        return serial
+
+    def enqueue_transfers(self, paths):
+        """Ajoute des fichiers/dossiers a la file (appareil selectionne) et la demarre."""
+        serial = self._transfer_serial("envoyer des fichiers")
+        if not serial:
+            return False
+        queue = self._transfer_queue_obj()
+        for name, reason in queue.add(paths, serial):
+            self.log(f"{name} ignoré : {reason}", 'warning')
+        if queue.busy:
+            self._transfer_next()
+        else:
+            self._transfer_summary()
+        return True
+
+    def _transfer_queue_obj(self):
+        if getattr(self, 'transfer_queue', None) is None:
+            self.transfer_queue = transfers.TransferQueue()
+        return self.transfer_queue
+
+    def _transfer_next(self):
+        queue = self.transfer_queue
+        item = queue.next()
+        if item is None:
+            if not queue.busy:
+                self._transfer_summary()
             return
-        paths = filedialog.askopenfilenames(title="Envoyer vers /sdcard/Download/")
-        for path in paths or ():
-            name = os.path.basename(path)
-            self.log(f"Envoi de {name} vers /sdcard/Download/…", 'info')
+        kind, path, serial = item
+        dest = '' if kind == 'apk' else f" vers {transfers.REMOTE_DIR}"
+        self.log(queue.progress_text(dest), 'info')
+        cmd = transfers.build_command(self.scrcpy_dir, serial, kind, path)
 
-            def on_result(result, name=name):
-                out = ((result.stdout or '') + (result.stderr or '')).strip()
-                if result.returncode == 0:
-                    self.log(f"Fichier envoyé : /sdcard/Download/{name}", 'success')
-                else:
-                    last = out.splitlines()[-1] if out else f"code {result.returncode}"
-                    self.log(f"Échec de l’envoi de {name} : {last}", 'warning')
+        def on_result(result):
+            out = ((result.stdout or '') + (result.stderr or '')).strip()
+            ok = transfers.result_ok(kind, result.returncode, out)
+            done(ok, '' if ok else transfers.last_line(out, result.returncode))
 
-            self.run_command(self.adb_cmd('push', path, '/sdcard/Download/', serial=serial),
-                             on_result, timeout=600)
+        def on_error(err):
+            done(False, err)
+
+        def done(ok, reason):
+            name = queue.finish_current(ok, reason)
+            if ok and kind == 'apk':
+                self.log(f"APK installé : {name}", 'success')
+            elif ok:
+                self.log(f"Envoyé : {transfers.REMOTE_DIR}{name}", 'success')
+            else:
+                verb = "l’installation" if kind == 'apk' else "l’envoi"
+                self.log(f"Échec de {verb} de {name} : {reason}", 'warning')
+            self._transfer_next()
+
+        self.run_command(cmd, on_result, timeout=1800 if kind == 'dir' else 600, on_error=on_error)
+
+    def _transfer_summary(self):
+        summary = self._transfer_queue_obj().summary()
+        if summary:
+            level, text = summary
+            self.log(text, level)
 
     def restart_adb(self):
         """Redémarre le serveur ADB"""
