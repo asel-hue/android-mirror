@@ -44,24 +44,29 @@ class QuickActionsMixin:
         self._quick_is_tv = None
         self._mute_memory = {}      # serial -> volume média mémorisé avant « Couper le son »
         self._mute_busy = False
+        self._torch_lit = False     # lampe de la caméra (état supposé, voir launch_scrcpy)
         self._rebuild_quick_panel()
         self._apply_quick_panel_visibility()
+        # Source caméra : boutons Lampe et Zoom en plus (quickactions.CAMERA_ACTIONS)
+        self.config['video_source'].trace_add('write', lambda *a: self._rebuild_quick_panel())
 
     def _rebuild_quick_panel(self):
-        """(Re)crée les boutons : croix directionnelle pour Android TV, sinon téléphone."""
+        """(Re)crée les boutons : croix directionnelle pour Android TV, sinon téléphone
+        (avec Lampe et Zoom quand la source vidéo est la caméra)."""
         if not hasattr(self, 'quick_body'):
             return
         caps = self.current_caps() if hasattr(self, 'current_caps') else None
         is_tv = bool(caps is not None and caps.tv)
-        if is_tv == self._quick_is_tv:
+        camera = self.config['video_source'].get() == 'camera'
+        if (is_tv, camera) == self._quick_is_tv:
             return
-        self._quick_is_tv = is_tv
+        self._quick_is_tv = (is_tv, camera)
         px = self.px
         for child in self.quick_body.winfo_children():
             child.destroy()
         self.quick_buttons = {}
         self._quick_state = {}
-        self._quick_actions = qa.actions_for(caps)
+        self._quick_actions = qa.actions_for(caps, camera=camera)
         self.quick_title.configure(text="Télécommande" if is_tv else "Commandes")
         grid_row = 0
         for i, row in enumerate(sorted({a.row for a in self._quick_actions})):
@@ -142,6 +147,8 @@ class QuickActionsMixin:
         """(actif, raison si inactif) d'une action."""
         if action.kind == 'open_media':
             return True, None
+        if qa.needs_control(action) and self.config['no_control'].get():
+            return False, "Indisponible en lecture seule"
         if qa.needs_mirror(action):
             return (True, None) if mirror else (False, qa.MIRROR_ONLY_HINT)
         if action.kind == 'clipboard' and mirror:
@@ -171,6 +178,15 @@ class QuickActionsMixin:
     def run_quick_action(self, action_id):
         """Exécute une commande rapide (bouton ou raccourci clavier)."""
         action = qa.BY_ID[action_id]
+        if action.kind == 'torch':
+            hwnd = self._mirror_window()
+            if not hwnd:
+                self.log(f"{action.label} : {qa.MIRROR_ONLY_HINT.lower()}", 'warning')
+                return
+            letter, shift = qa.torch_shortcut(self._torch_lit)
+            self._send_mirror_shortcut(hwnd, letter, shift, action.label)
+            self._torch_lit = not self._torch_lit
+            return
         if action.kind == 'scrcpy':
             hwnd = self._mirror_window()
             if not hwnd:
@@ -321,6 +337,9 @@ class QuickActionsMixin:
         arrêté et adb.exe remplacé, une commande relancerait le serveur (fichier verrouillé)."""
         if getattr(self, '_adb_busy', False):
             self.log(f"{label} : impossible pendant l’installation de scrcpy", 'warning')
+            return True
+        if hasattr(self, '_otg_active') and self._otg_active():
+            self.log(f"{label} : impossible en mode OTG (ADB en pause)", 'warning')
             return True
         return False
 

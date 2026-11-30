@@ -1,0 +1,8 @@
+scrcpy 5.0.1 <https://github.com/Genymobile/scrcpy>
+INFO: ADB device found:
+INFO:     -->   (usb)  0A1B2C3D4E5F6G                  device  Pixel_7
+C:\scrcpy\scrcpy-server: 1 file pushed, 0 skipped. 30.4 MB/s (733930 bytes in 0.023s)
+[server] INFO: Device: [Google] google Pixel 7 (Android 17)
+[server] INFO: List of cameras:
+    --camera-id=0    (back, 4080x3072, fps={15, 30, 60}, zoom-range=[0,67, 8])
+    --camera-id=1    (front, 3440x2448, fps={15, 24, 30}, zoom-range=[0,9, 10])

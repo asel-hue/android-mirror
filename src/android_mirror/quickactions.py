@@ -15,7 +15,8 @@ from . import adb, capabilities
 #        'scrcpy' (payload = (lettre, maj) : raccourci MOD+lettre envoyé à la fenêtre scrcpy),
 #        'recents' (touche dépendant de la version d'Android, voir capabilities.recents_args),
 #        'mute' (bascule muet/son du flux média, voir capabilities.mute_toggle_plan),
-#        'clipboard', 'open_media' (traitements dédiés de l'application)
+#        'clipboard', 'open_media' (traitements dédiés de l'application),
+#        'torch' (lampe de la caméra : MOD+T / MOD+Maj+T selon l'état mémorisé)
 # scrcpy : raccourci équivalent dans la fenêtre scrcpy (affiché dans l'infobulle)
 # app_key : raccourci dans Android Mirror (séquence Tk, libellé) ou None
 QuickAction = namedtuple('QuickAction', 'id label icon kind payload scrcpy app_key row')
@@ -95,12 +96,32 @@ TV_ACTIONS = [
     _POWER._replace(row=4), _CLIPBOARD._replace(row=4), _OPEN_MEDIA._replace(row=4),
 ]
 
-BY_ID = {a.id: a for a in TV_ACTIONS + ACTIONS}
+# Source caméra (scrcpy --video-source=camera) : raccourcis scrcpy « camera mode only »
+# (MOD+T / MOD+Maj+T lampe, MOD+Haut / MOD+Bas zoom), affichés en plus des commandes du
+# téléphone. Ils passent par le canal de contrôle de scrcpy (indisponibles en lecture seule).
+CAMERA_ACTIONS = [
+    QuickAction('torch', "Lampe de la caméra (allumer / éteindre)", 'torch', 'torch', None,
+                "MOD+T / MOD+Maj+T", None, 5),
+    QuickAction('zoom_out', "Zoom arrière (caméra)", 'zoom_out', 'scrcpy', ('DOWN', False),
+                "MOD+Bas", None, 5),
+    QuickAction('zoom_in', "Zoom avant (caméra)", 'zoom_in', 'scrcpy', ('UP', False),
+                "MOD+Haut", None, 5),
+]
+
+BY_ID = {a.id: a for a in TV_ACTIONS + ACTIONS + CAMERA_ACTIONS}
 
 
-def actions_for(caps):
-    """Actions du panneau pour l'appareil (Android TV ou téléphone/tablette)."""
-    return TV_ACTIONS if caps is not None and caps.tv else ACTIONS
+def actions_for(caps, camera=False):
+    """Actions du panneau pour l'appareil (Android TV ou téléphone/tablette), avec les
+    commandes de la caméra quand la source vidéo est la caméra."""
+    if caps is not None and caps.tv:
+        return TV_ACTIONS
+    return ACTIONS + CAMERA_ACTIONS if camera else ACTIONS
+
+
+def torch_shortcut(lit):
+    """Raccourci (touche, maj) pour basculer la lampe : éteindre si elle est allumée."""
+    return ('T', True) if lit else ('T', False)
 
 
 MIRROR_ONLY_HINT = "Disponible pendant le miroir"
@@ -108,7 +129,12 @@ MIRROR_ONLY_HINT = "Disponible pendant le miroir"
 
 def needs_mirror(action):
     """True si l'action n'existe que via la fenêtre scrcpy (raccourci MOD+…)."""
-    return action.kind == 'scrcpy'
+    return action.kind in ('scrcpy', 'torch')
+
+
+def needs_control(action):
+    """True si l'action passe par le canal de contrôle de scrcpy (absent en lecture seule)."""
+    return action.id in {a.id for a in CAMERA_ACTIONS}
 
 
 def adb_args(action, caps=None):
@@ -145,7 +171,9 @@ MOD_KEYS = {
 SHIFT_KEY = (VK_SHIFT, 0x2A, False)
 # Scancodes (jeu 1) des lettres utilisées par les raccourcis scrcpy
 LETTER_SCANCODES = {'B': 0x30, 'H': 0x23, 'N': 0x31, 'O': 0x18, 'P': 0x19, 'R': 0x13, 'S': 0x1F,
-                    'V': 0x2F}
+                    'T': 0x14, 'V': 0x2F}
+# Flèches (touches étendues) : zoom de la caméra (MOD+Haut / MOD+Bas)
+ARROW_KEYS = {'UP': (0x26, 0x48, True), 'DOWN': (0x28, 0x50, True)}
 
 WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP = 0x0100, 0x0101, 0x0104, 0x0105
 
@@ -181,18 +209,20 @@ def _lparam(scan, extended, up, context):
 
 
 def key_messages(shortcut_mod, letter, shift=False):
-    """Messages Win32 [(message, wParam, lParam)] de MOD(+Maj)+lettre : appui MOD, (Maj),
+    """Messages Win32 [(message, wParam, lParam)] de MOD(+Maj)+lettre (ou flèche 'UP' /
+    'DOWN') : appui MOD, (Maj),
     lettre puis relâchement dans l'ordre inverse. Avec Alt, les touches enfoncées pendant
     Alt sont des WM_SYSKEY* (bit de contexte 29), comme le clavier réel ; le relâchement
     d'Alt est un WM_KEYUP (pas d'activation du menu système)."""
     letter = letter.upper()
+    key = ARROW_KEYS.get(letter) or (ord(letter), LETTER_SCANCODES[letter], False)
     vk, scan, ext, _label = MOD_KEYS[primary_mod(shortcut_mod)]
     alt = vk == VK_MENU
     down_msg, up_msg = (WM_SYSKEYDOWN, WM_SYSKEYUP) if alt else (WM_KEYDOWN, WM_KEYUP)
     keys = [(vk, scan, ext)]
     if shift:
         keys.append(SHIFT_KEY)
-    keys.append((ord(letter), LETTER_SCANCODES[letter], False))
+    keys.append(key)
     messages = [(down_msg, k_vk, _lparam(k_scan, k_ext, False, alt)) for k_vk, k_scan, k_ext in keys]
     for k_vk, k_scan, k_ext in reversed(keys[1:]):
         messages.append((up_msg, k_vk, _lparam(k_scan, k_ext, True, alt)))

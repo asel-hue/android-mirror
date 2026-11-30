@@ -83,14 +83,17 @@ class TabsMixin:
         lbl.pack(anchor='w', fill=tk.X, pady=pady)
         return lbl
 
-    def _make_value_combo(self, parent, key, values, empty_label, width):
-        """Combobox editable liee a self.config[key] ; la valeur vide s'affiche `empty_label`."""
+    def _make_value_combo(self, parent, key, values, empty_label, width, parse=None):
+        """Combobox editable liee a self.config[key] ; la valeur vide s'affiche `empty_label`.
+        `parse(texte)` : valeur a enregistrer pour un libelle (ex. « 2 (1920x1080) » -> « 2 »)."""
         var = self.config[key]
         combo = ttk.Combobox(parent, values=[empty_label] + list(values), width=width)
 
         def to_value(text):
             text = text.strip()
-            return '' if text.lower() == empty_label.lower() else text
+            if text.lower() == empty_label.lower():
+                return ''
+            return parse(text) if parse else text
 
         def sync_from_var(*_):
             if to_value(combo.get()) != var.get():
@@ -199,11 +202,45 @@ class TabsMixin:
         vd_grid = self._form_grid(vd_frame)
         self.new_display_entry = ttk.Entry(vd_grid, textvariable=self.config['new_display_size'], width=22)
         self._form_row(vd_grid, 0, "Résolution (facultative)", self.new_display_entry)
-        self._form_row(vd_grid, 1, "Application à lancer (package)",
-                       ttk.Entry(vd_grid, textvariable=self.config['start_app'], width=36), last=True)
-        self._muted(vd_frame, "Ex. de résolution : 1920x1080 ou 1920x1080/420 (vide = taille de l’écran).\n"
-                              "Ex. d’application : org.mozilla.firefox, ?firefox (par nom), "
-                              "+package (forcer l’arrêt avant).", pady=(px(12), 0))
+        vd_opts = [self._setting_check('new_display', True, "Cochez « Créer un écran virtuel »"),
+                   self._display_check(), self._gate_check('new_display')]
+        flex = ttk.Checkbutton(vd_grid, text="Redimensionnable (suit la taille de la fenêtre)",
+                               variable=self.config['flex_display'])
+        flex.grid(row=1, column=1, sticky='w')
+        self._gate(flex, "L’écran virtuel prend la taille de la fenêtre et s’adapte quand vous "
+                         "la redimensionnez (--flex-display) : l’application s’affiche sans "
+                         "bandes noires.",
+                   vd_opts + [self._control_check(), self._opt_check('flex-display')])
+        deco = ttk.Checkbutton(vd_grid, text="Sans barre système ni fond d’écran",
+                               variable=self.config['no_vd_system_decorations'])
+        deco.grid(row=2, column=1, sticky='w', pady=(0, px(8)))
+        self._gate(deco, "N’affiche ni barre d’état, ni barre de navigation, ni fond d’écran "
+                         "sur l’écran virtuel (--no-vd-system-decorations).",
+                   vd_opts + [self._opt_check('no-vd-system-decorations')])
+        app_frame = ttk.Frame(vd_grid, style='CardBody.TFrame')
+        app_combo = self._make_app_picker(app_frame)
+        app_combo.pack(side=tk.LEFT)
+        apps_btn = self._list_button(app_frame, "Charger la liste des applications du téléphone "
+                                                "(scrcpy --list-apps, lecture seule)",
+                                     lambda: self.load_apps(force=True))
+        apps_btn.pack(side=tk.LEFT, padx=(px(4), 0))
+        self._form_row(vd_grid, 3, "Application à lancer", app_frame, last=True)
+        self._gate(app_combo, "Tapez une partie du nom pour filtrer la liste (bouton ↻ pour la "
+                              "charger), ou un package (org.mozilla.firefox), ?nom ou +package "
+                              "(forcer l’arrêt avant).",
+                   [self._control_check(), self._opt_check('start-app')])
+        app_btns = ttk.Frame(vd_frame, style='CardBody.TFrame')
+        app_btns.pack(fill=tk.X, pady=(px(12), 0))
+        open_app = ttk.Button(app_btns, text="Ouvrir l’application dans sa fenêtre",
+                              command=self.launch_app_window)
+        open_app.pack(side=tk.LEFT)
+        self._gate(open_app, "Ouvre l’application choisie seule, dans une fenêtre séparée "
+                             "redimensionnable (écran virtuel : le téléphone reste utilisable). "
+                             "Fermer la fenêtre ferme l’application.",
+                   [self._control_check(), self._gate_check('new_display'),
+                    self._opt_check('new-display'), self._opt_check('start-app')])
+        self._muted(vd_frame, "Ex. de résolution : 1920x1080 ou 1920x1080/420 (vide = taille de l’écran).",
+                    pady=(px(8), 0))
 
         # === Clavier, souris et fenetre ===
         input_frame = self.create_card(scrollable_frame, "Clavier, souris et fenêtre")
@@ -228,11 +265,12 @@ class TabsMixin:
                                  "OTG, sans miroir.", pady=(px(8), 0))
 
         # Griser les champs camera / ecran virtuel / entrees selon les choix
-        self.config['video_source'].trace_add('write', lambda *a: self._update_source_widgets())
-        self.config['new_display'].trace_add('write', lambda *a: self._update_source_widgets())
-        self.config['no_control'].trace_add('write', lambda *a: self._update_source_widgets())
-        self.config['no_audio'].trace_add('write', lambda *a: self._update_source_widgets())
-        self._update_source_widgets()
+        for key in ('video_source', 'new_display', 'no_control', 'no_audio'):
+            self.config[key].trace_add('write', lambda *a: self._update_source_widgets())
+        # « Garder l'ecran allume » (--keep-active) et « Garder le telephone eveille »
+        # (--stay-awake) : l'un decoche l'autre (voir scrcpy_cmd)
+        self.config['keep_active'].trace_add('write', lambda *a: self._exclusive_awake('keep_active'))
+        self.config['stay_awake'].trace_add('write', lambda *a: self._exclusive_awake('stay_awake'))
 
         # === Affichage et qualite ===
         options_frame = self.create_card(scrollable_frame, "Affichage et qualité")
@@ -246,8 +284,12 @@ class TabsMixin:
                   ("Afficher les touches", 'show_touches'),
                   ("Sans audio", 'no_audio')]
         for i, (label, key) in enumerate(checks):
-            ttk.Checkbutton(checks_frame, text=label, variable=self.config[key]).grid(
-                row=i // 2, column=i % 2, sticky='w', padx=(0, px(16)))
+            cb = ttk.Checkbutton(checks_frame, text=label, variable=self.config[key])
+            cb.grid(row=i // 2, column=i % 2, sticky='w', padx=(0, px(16)))
+            if key == 'stay_awake':
+                Tooltip(cb, "Garde le téléphone allumé pendant le miroir quand il est en charge "
+                            "(USB), puis rétablit son réglage (--stay-awake).\nSur batterie : "
+                            "« Garder l’écran allumé » (Options avancées › Alimentation).")
         params = self._form_grid(options_frame, pady_top=px(12))
         self._form_row(params, 0, "Résolution max.",
                        self._make_value_combo(params, 'max_size', ['1920', '1280', '1024', '800'],
@@ -258,6 +300,10 @@ class TabsMixin:
         self._form_row(params, 2, "Images/s max.",
                        self._make_value_combo(params, 'max_fps', ['15', '30', '60'], "Illimité", 12),
                        last=True)
+
+        # === Options avancees (cartes repliables, fermees par defaut) ===
+        self.create_advanced_cards(scrollable_frame)
+        self._update_source_widgets()
 
         # === Enregistrement ===
         record_frame = self.create_card(scrollable_frame, "Enregistrement")
@@ -447,6 +493,9 @@ class TabsMixin:
                 ("MOD+V", "Coller le presse-papiers du PC"),
                 ("MOD+Maj+V", "Taper le presse-papiers comme du texte"),
                 ("Ctrl+C / Ctrl+V", "Transmis au téléphone (copie synchronisée)")]),
+            ("Source caméra", "Aussi via les boutons Lampe et Zoom des Commandes (onglet Écran).", [
+                ("MOD+T / MOD+Maj+T", "Allumer / éteindre la lampe"),
+                ("MOD+Haut / MOD+Bas", "Zoom avant / arrière")]),
             ("Souris et fichiers", None, [
                 ("Ctrl+clic-glisser", "Pincer pour zoomer / pivoter"),
                 ("Glisser un APK", "Installer l’APK"),
@@ -471,6 +520,32 @@ class TabsMixin:
                 ttk.Label(grid, text=action, style='Card.TLabel').grid(
                     row=row, column=1, sticky='w', pady=px(2))
                 row += 1
+
+        # Options avancees (resume ; detail dans les infobulles de Configuration)
+        adv_frame = self.create_card(scrollable_frame, "Options avancées",
+                                     "Configuration › Options avancées : cartes repliables, "
+                                     "réglages propres à chaque téléphone.")
+        tips = [("Application dans sa fenêtre",
+                 "Écran virtuel › ↻ charge la liste des applications ; tapez un nom pour "
+                 "filtrer, puis « Ouvrir l’application dans sa fenêtre »."),
+                ("Image noire ou saccadée", "Vidéo avancée › Décodage vidéo : Processeur. "
+                                            "Codec : revenez à H.264."),
+                ("Téléphone qui se met en veille", "Alimentation › Garder l’écran allumé "
+                                                   "(sur batterie aussi)."),
+                ("Écran externe, pliable", "Écran et orientation › Écran à afficher (↻)."),
+                ("Clavier sans débogage USB", "Manette et OTG › Lancer le mode OTG (pas de "
+                                              "vidéo, pilote WinUSB requis)."),
+                ("Option grisée", "Survolez-la : l’infobulle indique la raison (version de "
+                                  "scrcpy ou d’Android, autre réglage).")]
+        agrid = ttk.Frame(adv_frame, style='CardBody.TFrame')
+        agrid.pack(fill=tk.X)
+        agrid.columnconfigure(0, minsize=px(230))
+        agrid.columnconfigure(1, weight=1)
+        for r, (title, text) in enumerate(tips):
+            ttk.Label(agrid, text=title, style='Card.Strong.TLabel').grid(
+                row=r, column=0, sticky='nw', padx=(0, px(12)), pady=px(2))
+            ttk.Label(agrid, text=text, style='Card.TLabel', wraplength=px(420),
+                      justify='left').grid(row=r, column=1, sticky='w', pady=px(2))
 
         # Emplacements
         paths_frame = self.create_card(scrollable_frame, "Emplacements")
@@ -633,6 +708,15 @@ class TabsMixin:
         sync_from_var()
         return combo
 
+    def _exclusive_awake(self, key):
+        """Coche de --keep-active ou --stay-awake : décoche l'autre (pas pendant le
+        chargement d'un profil)."""
+        if getattr(self, '_applying_profile', False) or not self.config[key].get():
+            return
+        other = 'stay_awake' if key == 'keep_active' else 'keep_active'
+        if self.config[other].get():
+            self.config[other].set(False)
+
     def _update_source_widgets(self):
         """Active/desactive les champs selon la source video et l'ecran virtuel"""
         camera = self.config['video_source'].get() == 'camera'
@@ -662,6 +746,8 @@ class TabsMixin:
                 and gates['new_display'][0]) else 'disabled')
         except (AttributeError, tk.TclError):
             pass
+        if hasattr(self, '_adv_gated'):
+            self._update_advanced_widgets()
         if hasattr(self, 'keyboard_tip'):
             tip = "UHID recommandé : simule un clavier physique (accents, AZERTY)."
             if not gates['uhid'][0]:

@@ -150,7 +150,7 @@ class ProfilesMixin:
 
     def _on_caps_changed(self):
         """Panneau de commandes (TV / téléphone) et options grisées selon l'appareil."""
-        for name in ('_rebuild_quick_panel', '_update_source_widgets'):
+        for name in ('_rebuild_quick_panel', '_update_source_widgets', '_on_device_lists_changed'):
             func = getattr(self, name, None)
             if func is not None:
                 try:

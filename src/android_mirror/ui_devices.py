@@ -99,6 +99,10 @@ class DevicesMixin:
             # Pendant une installation/mise a jour, relancer adb verrouillerait adb.exe
             self.log("Actualisation impossible pendant l’installation de scrcpy", 'warning')
             return
+        if self._otg_active():
+            # scrcpy --otg a arrete adb et utilise l'USB : ne pas relancer le serveur adb
+            self.log("Mode OTG en cours : détection ADB en pause jusqu’à sa fermeture", 'warning')
+            return
         self.log("Recherche des appareils…")
 
         def on_result(result):
@@ -130,7 +134,7 @@ class DevicesMixin:
         except tk.TclError:
             return
         self.root.after(5000, self._auto_refresh_tick)
-        if self._auto_refresh_running or self._adb_busy:
+        if self._auto_refresh_running or self._adb_busy or self._otg_active():
             return
         self._auto_refresh_running = True
         cmd = self.adb_cmd('devices', '-l', serial=False)

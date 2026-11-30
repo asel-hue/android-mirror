@@ -25,16 +25,25 @@ from .ui_diagnostic import DiagnosticMixin
 from .ui_install import InstallMixin
 from .ui_selfupdate import AppUpdateMixin
 from .ui_quickactions import QuickActionsMixin
+from .ui_advanced import AdvancedMixin
 
 
 class ScrcpyGUI(TabsMixin, ProfilesMixin, DevicesMixin, MirrorMixin, EmbedMixin, UpdatesMixin, DiagnosticMixin,
-                InstallMixin, AppUpdateMixin, QuickActionsMixin):
+                InstallMixin, AppUpdateMixin, QuickActionsMixin, AdvancedMixin):
     # Choix proposes (valeur scrcpy, libelle affiche). 'auto' = option non transmise.
     VIDEO_SOURCES = cfgfile.VIDEO_SOURCES
     CAMERA_FACINGS = cfgfile.CAMERA_FACINGS
     AUDIO_SOURCES = cfgfile.AUDIO_SOURCES
     INPUT_MODES = cfgfile.INPUT_MODES
     SHORTCUT_MODS = cfgfile.SHORTCUT_MODS
+    HWDEC_MODES = cfgfile.HWDEC_MODES
+    VIDEO_CODECS = cfgfile.VIDEO_CODECS
+    AUDIO_CODECS = cfgfile.AUDIO_CODECS
+    GAMEPAD_MODES = cfgfile.GAMEPAD_MODES
+    CAPTURE_ORIENTATIONS = cfgfile.CAPTURE_ORIENTATIONS
+    DISPLAY_ORIENTATIONS = cfgfile.DISPLAY_ORIENTATIONS
+    RECORD_ORIENTATIONS = cfgfile.RECORD_ORIENTATIONS
+    RENDER_FITS = cfgfile.RENDER_FITS
 
     # Reglages persistes dans config.ini [settings] (cle config.ini -> cle self.config)
     BOOL_SETTINGS = cfgfile.BOOL_SETTINGS
@@ -126,6 +135,11 @@ class ScrcpyGUI(TabsMixin, ProfilesMixin, DevicesMixin, MirrorMixin, EmbedMixin,
             # Panneau de commandes rapides de l'onglet Ecran deplie
             'quick_panel_open': tk.BooleanVar(value=True),
         }
+        # Options avancees (cartes repliables : video, camera, ecran, audio, manette,
+        # alimentation, depannage ; voir config.ADVANCED_DEFAULTS)
+        for key, default in cfgfile.ADVANCED_DEFAULTS.items():
+            var_type = tk.BooleanVar if isinstance(default, bool) else tk.StringVar
+            self.config[key] = var_type(value=default)
         # 5 dernieres IP Wi-Fi utilisees (la plus recente en premier)
         self.recent_ips = []
 
@@ -163,6 +177,7 @@ class ScrcpyGUI(TabsMixin, ProfilesMixin, DevicesMixin, MirrorMixin, EmbedMixin,
         
         # Profils par telephone (voir profiles.py / ui_profiles.py)
         self._init_profiles()
+        self._init_advanced()
         self.load_config()
         self.setup_styles()
         self._apply_saved_geometry()
@@ -913,10 +928,7 @@ class ScrcpyGUI(TabsMixin, ProfilesMixin, DevicesMixin, MirrorMixin, EmbedMixin,
         cfgfile.migrate_old_config(self.config_file)
 
     def _allowed_values(self, key):
-        choices = {'video_source': self.VIDEO_SOURCES, 'camera_facing': self.CAMERA_FACINGS,
-                   'audio_source': self.AUDIO_SOURCES, 'keyboard': self.INPUT_MODES,
-                   'mouse': self.INPUT_MODES, 'shortcut_mod': self.SHORTCUT_MODS}.get(key)
-        return [v for v, _ in choices] if choices else None
+        return cfgfile.allowed_values(key)
 
     def load_config(self):
         """Charge la configuration"""

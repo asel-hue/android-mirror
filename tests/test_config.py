@@ -6,6 +6,7 @@ from android_mirror import config
 
 def all_settings(**overrides):
     s = {k: False for k in config.BOOL_SETTINGS}
+    s.update(config.ADVANCED_DEFAULTS)
     s.update(max_size='', bitrate='8M', max_fps='', video_source='display', camera_facing='back',
              audio_source='auto', new_display_size='', start_app='', keyboard='auto', mouse='auto',
              shortcut_mod='auto')

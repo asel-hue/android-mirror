@@ -1,0 +1,25 @@
+scrcpy 5.0.1 <https://github.com/Genymobile/scrcpy>
+INFO: ADB device found:
+INFO:     -->   (usb)  0A1B2C3D4E5F6G                  device  Pixel_7
+C:\scrcpy\scrcpy-server: 1 file pushed, 0 skipped. 33.0 MB/s (733930 bytes in 0.021s)
+[server] INFO: Device: [Google] google Pixel 7 (Android 17)
+[server] INFO: List of video encoders:
+    --video-codec=h264 --video-encoder=c2.exynos.h264.encoder         (hw) [vendor]
+    --video-codec=h264 --video-encoder=c2.android.avc.encoder         (sw)
+    --video-codec=h264 --video-encoder=OMX.google.h264.encoder        (sw) (alias for c2.android.avc.encoder)
+    --video-codec=h265 --video-encoder=c2.exynos.hevc.encoder         (hw) [vendor]
+    --video-codec=h265 --video-encoder=c2.android.hevc.encoder        (sw)
+    --video-codec=av1 --video-encoder=c2.android.av1.encoder          (sw)
+    --video-codec=vp8 --video-encoder=c2.exynos.vp8.encoder           (hw) [vendor]
+    --video-codec=vp8 --video-encoder=c2.android.vp8.encoder          (sw)
+    --video-codec=vp8 --video-encoder=OMX.google.vp8.encoder          (sw) (alias for c2.android.vp8.encoder)
+    --video-codec=vp9 --video-encoder=c2.exynos.vp9.encoder           (hw) [vendor]
+    --video-codec=vp9 --video-encoder=c2.android.vp9.encoder          (sw)
+    --video-codec=vp9 --video-encoder=OMX.google.vp9.encoder          (sw) (alias for c2.android.vp9.encoder)
+[server] INFO: List of audio encoders:
+    --audio-codec=opus --audio-encoder=c2.android.opus.encoder        (sw)
+    --audio-codec=aac --audio-encoder=c2.android.aac.encoder          (sw)
+    --audio-codec=aac --audio-encoder=OMX.google.aac.encoder          (sw) (alias for c2.android.aac.encoder)
+    --audio-codec=aac --audio-encoder=c2.android.xheaac.encoder       (sw)
+    --audio-codec=flac --audio-encoder=c2.android.flac.encoder        (sw)
+    --audio-codec=flac --audio-encoder=OMX.google.flac.encoder        (sw) (alias for c2.android.flac.encoder)

@@ -18,7 +18,13 @@ Minimums (scrcpy 3.x/5.x) :
 - UHID (clavier / souris) : pas de minimum documenté (doc/keyboard.md : « may not work on old
   Android versions due to permission errors ») ; seuil prudent : API 28 (Android 9), sinon SDK.
 - AOA : sous Windows, uniquement en mode OTG (doc/keyboard.md, doc/mouse.md : « On Windows, it
-  may only work in OTG mode, not while mirroring ») : jamais proposé, remplacé par UHID.
+  may only work in OTG mode, not while mirroring ») : jamais proposé, remplacé par UHID
+  (clavier, souris et manette ; doc/gamepad.md : même restriction).
+- Son sur les deux appareils (``--audio-dup``) : implique ``--audio-source=playback``,
+  donc Android 13 (API 33).
+- Aucune restriction de version documentée pour ``--keep-active``, ``--display-id``,
+  ``--crop``, les orientations, les codecs (ils dépendent des encodeurs de l'appareil :
+  ``--list-encoders``) ni ``--camera-zoom`` / ``--camera-torch`` (caméra : Android 12).
 """
 
 import re
@@ -167,15 +173,17 @@ def adapt_settings(settings, caps):
     messages = []
     gates = feature_gates(caps)
 
-    for key, label in (('keyboard', "Clavier"), ('mouse', "Souris")):
+    for key, label in (('keyboard', "Clavier"), ('mouse', "Souris"), ('gamepad', "Manette")):
         mode = s.get(key)
         if mode == 'aoa':
-            s[key] = 'uhid' if gates['uhid'][0] else 'sdk'
+            s[key] = 'uhid' if gates['uhid'][0] else ('auto' if key == 'gamepad' else 'sdk')
             messages.append((f"{label} AOA indisponible sous Windows pendant le miroir "
                              f"(mode OTG uniquement) : {s[key].upper()} utilisé", 'warning'))
         elif mode == 'uhid' and not gates['uhid'][0]:
-            s[key] = 'sdk'
-            messages.append((f"{label} UHID : {gates['uhid'][1].lower()}, SDK utilisé", 'info'))
+            # Manette : pas de mode SDK, elle est simplement désactivée
+            s[key] = 'auto' if key == 'gamepad' else 'sdk'
+            used = "manette désactivée" if key == 'gamepad' else "SDK utilisé"
+            messages.append((f"{label} UHID : {gates['uhid'][1].lower()}, {used}", 'info'))
 
     if caps is None:
         return s, messages
@@ -196,6 +204,10 @@ def adapt_settings(settings, caps):
         s['audio_source'] = 'output'
         messages.append((f"Source audio « Lecture » : {gates['playback'][1].lower()}, "
                          "sortie audio utilisée", 'info'))
+    if s.get('audio_dup') and not s.get('no_audio') and not gates['playback'][0]:
+        s['audio_dup'] = False
+        messages.append((f"Son sur les deux appareils : {gates['playback'][1].lower()}, "
+                         "ignoré", 'info'))
     return s, messages
 
 

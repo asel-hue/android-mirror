@@ -1,0 +1,7 @@
+scrcpy 5.0.1 <https://github.com/Genymobile/scrcpy>
+INFO: ADB device found:
+INFO:     -->   (usb)  0A1B2C3D4E5F6G                  device  Pixel_7
+C:\scrcpy\scrcpy-server: 1 file pushed, 0 skipped. 33.3 MB/s (733930 bytes in 0.021s)
+[server] INFO: Device: [Google] google Pixel 7 (Android 17)
+[server] INFO: List of displays:
+    --display-id=0    (1080x2400)

@@ -442,7 +442,10 @@ ICONS = {'play': '\ue768', 'stop': '\ue71a', 'rec': '\ue7c8', 'capture': '\ue722
          # Android TV : croix directionnelle, Menu, Lecture/Pause
          'dpad_up': '\ue70e', 'dpad_down': '\ue70d', 'dpad_left': '\ue76b',
          'dpad_right': '\ue76c', 'dpad_center': '\ue73e', 'menu': '\ue700',
-         'play_pause': '\ue768', 'tv': '\ue7f4'}
+         'play_pause': '\ue768', 'tv': '\ue7f4',
+         # Cam\u00e9ra (lampe, zoom), application dans sa fen\u00eatre, cartes repliables
+         'torch': '\ue754', 'zoom_in': '\ue8a3', 'zoom_out': '\ue71f',
+         'app_window': '\ue8a7', 'chevron_down': '\ue70d', 'chevron_right': '\ue76c'}
 
 
 class Tooltip:

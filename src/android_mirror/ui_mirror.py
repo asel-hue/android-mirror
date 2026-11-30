@@ -51,6 +51,9 @@ class MirrorMixin:
                 self.supported_options = options
                 if options is None:
                     self.log("Options scrcpy non détectées : aucune vérification de compatibilité", 'warning')
+                # Options absentes de cette version de scrcpy : grisees (infobulle)
+                if hasattr(self, '_update_source_widgets'):
+                    self._update_source_widgets()
             try:
                 self.root.after(0, apply)
             except Exception:
@@ -62,10 +65,12 @@ class MirrorMixin:
         """True si l'option (ex. '--new-display=1920x1080') est connue de scrcpy installe."""
         return scrcpy_cmd.is_option_supported(arg, self.supported_options)
 
-    def build_scrcpy_command(self, extra_args=None, embedded=False):
+    def build_scrcpy_command(self, extra_args=None, embedded=False, overrides=None):
         """Construit la commande scrcpy (liste d'arguments, jamais de split sur des chemins).
-        N'ajoute une option que si la version installee la supporte (warning sinon)."""
+        N'ajoute une option que si la version installee la supporte (warning sinon).
+        `overrides` : reglages remplaces pour ce lancement seulement (non enregistres)."""
         settings = {key: var.get() for key, var in self.config.items()}
+        settings.update(overrides or {})
         cmd, messages = scrcpy_cmd.build_scrcpy_command(
             os.path.join(self.scrcpy_dir, "scrcpy.exe"), settings,
             serial=self.get_selected_serial(), extra_args=extra_args, embedded=embedded,
@@ -100,8 +105,8 @@ class MirrorMixin:
         threading.Thread(target=reader, daemon=True).start()
         return proc
 
-    def launch_scrcpy(self, embedded=False, extra_args=None):
-        """Lance scrcpy"""
+    def launch_scrcpy(self, embedded=False, extra_args=None, overrides=None):
+        """Lance scrcpy (`overrides` : réglages remplacés pour ce lancement seulement)"""
         if not self.get_selected_serial():
             # Sans appareil pret, scrcpy echoue avec "Could not find any ADB device"
             self.log("Aucun téléphone prêt : branchez-le (débogage USB autorisé) puis réessayez.", 'warning')
@@ -118,7 +123,9 @@ class MirrorMixin:
         if embedded and self.is_recording() and getattr(self, '_record_embedded', False):
             self.log("Un enregistrement est en cours dans le miroir : arrêtez-le d’abord", 'warning')
             return
-        cmd = self.build_scrcpy_command(extra_args, embedded=embedded)
+        cmd = self.build_scrcpy_command(extra_args, embedded=embedded, overrides=overrides)
+        # Lampe de la caméra allumée au démarrage (--camera-torch) : état des boutons
+        self._torch_lit = '--camera-torch' in cmd
 
         if embedded:
             # Mode integre: lancer scrcpy puis capturer sa fenetre

@@ -24,11 +24,15 @@ SECTION_PREFIX = 'profile:'
 
 # Réglages « par appareil » (stockés dans le profil). Les autres réglages
 # (dossiers, fenêtre toujours au premier plan, plein écran, touche MOD, enregistrement
-# sans fenêtre, mises à jour) restent globaux : ils concernent le PC, pas le téléphone.
+# sans fenêtre, mises à jour, décodage vidéo, apparence de la fenêtre) restent globaux :
+# ils concernent le PC, pas le téléphone.
 PROFILE_BOOL_SETTINGS = ['turn_screen_off', 'stay_awake', 'show_touches', 'no_audio',
                          'new_display', 'no_control']
 PROFILE_STR_SETTINGS = ['max_size', 'bitrate', 'max_fps', 'video_source', 'camera_facing',
                         'audio_source', 'new_display_size', 'start_app', 'keyboard', 'mouse']
+# Options avancées : toutes par appareil, sauf celles du PC (décodage, fenêtre)
+PROFILE_BOOL_SETTINGS += [k for k in cfgfile.ADVANCED_BOOL if k not in cfgfile.ADVANCED_GLOBAL]
+PROFILE_STR_SETTINGS += [k for k in cfgfile.ADVANCED_STR if k not in cfgfile.ADVANCED_GLOBAL]
 PROFILE_SETTINGS = PROFILE_BOOL_SETTINGS + PROFILE_STR_SETTINGS
 
 MAX_ALIASES = 5

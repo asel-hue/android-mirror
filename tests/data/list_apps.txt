@@ -1,0 +1,45 @@
+scrcpy 5.0.1 <https://github.com/Genymobile/scrcpy>
+INFO: ADB device found:
+INFO:     -->   (usb)  0A1B2C3D4E5F6G                  device  Pixel_7
+C:\scrcpy\scrcpy-server: 1 file pushed, 0 skipped. 37.1 MB/s (733930 bytes in 0.019s)
+[server] INFO: Device: [Google] google Pixel 7 (Android 17)
+[server] INFO: Processing Android apps... (this may take some time)
+[server] INFO: List of apps:
+ * Agenda                         com.google.android.calendar
+ * Amplificateur de son           com.google.android.accessibility.soundamplifier
+ * Android System Angle           com.android.angle
+ * Appareil photo                 com.google.android.GoogleCamera
+ * Calculatrice                   com.google.android.calculator
+ * Chrome                         com.android.chrome
+ * Contacts                       com.google.android.contacts
+ * Device Policy                  com.google.android.apps.work.clouddpc
+ * Drive                          com.google.android.apps.docs
+ * Enregistreur                   com.google.android.apps.recorder
+ * Files by Google                com.google.android.apps.nbu.files
+ * Gmail                          com.google.android.gm
+ * Google                         com.google.android.googlequicksearchbox
+ * Google Play Store              com.android.vending
+ * Google TV                      com.google.android.videos
+ * Horloge                        com.google.android.deskclock
+ * Maps                           com.google.android.apps.maps
+ * Messages                       com.google.android.apps.messaging
+ * Mon Pixel                      com.google.android.apps.tips
+ * Météo Pixel                    com.google.android.apps.weather
+ * Now Playing                    com.google.android.apps.pixel.nowplaying
+ * Paramètres                     com.android.settings
+ * Photos                         com.google.android.apps.photos
+ * Santé Connect                  com.google.android.apps.healthdata
+ * Switch Access                  com.google.android.accessibility.switchaccess
+ * Sécurité personnelle           com.google.android.apps.safetyhub
+ * Transcription instantanée et Notifications de sons
+                                  com.google.audio.hearing.visualization.accessibility.scribe
+ * Traçage système                com.android.traceur
+ * Téléphone                      com.google.android.dialer
+ * VPN de Google                  com.google.android.apps.privacy.wildlife
+ * YouTube                        com.google.android.youtube
+ - Bloc-notes                     com.example.notes
+ - Bloc-notes                     com.example.calc
+ - Météo                          com.example.meteo
+ - Google Play Games              com.google.android.play.games
+ - Google Actualités              com.google.android.apps.magazines
+ - Pixel Buds                     com.google.android.apps.wearables.maestro.companion

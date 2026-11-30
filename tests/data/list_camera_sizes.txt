@@ -1,0 +1,70 @@
+scrcpy 5.0.1 <https://github.com/Genymobile/scrcpy>
+INFO: ADB device found:
+INFO:     -->   (usb)  0A1B2C3D4E5F6G                  device  Pixel_7
+C:\scrcpy\scrcpy-server: 1 file pushed, 0 skipped. 33.0 MB/s (733930 bytes in 0.021s)
+[server] INFO: Device: [Google] google Pixel 7 (Android 17)
+[server] INFO: List of cameras:
+    --camera-id=0    (back, 4080x3072, fps={15, 30, 60}, zoom-range=[0,67, 8])
+        - 4032x3024
+        - 4000x3000
+        - 4032x2268
+        - 3840x2160
+        - 4000x2000
+        - 3264x2448
+        - 3264x1836
+        - 2560x1920
+        - 2688x1512
+        - 1920x1920
+        - 2560x1280
+        - 2048x1536
+        - 1920x1440
+        - 1920x1080
+        - 1600x1200
+        - 1920x960
+        - 1792x1008
+        - 1440x1080
+        - 1344x1008
+        - 1280x960
+        - 1080x1080
+        - 1280x720
+        - 1024x768
+        - 1024x576
+        - 800x600
+        - 720x480
+        - 640x480
+        - 640x360
+        - 352x288
+        - 320x240
+        - 176x144
+        - 4080x3072
+      High speed capture (--camera-high-speed):
+        - 1280x720 (fps={120, 240})
+        - 1920x1080 (fps={120, 240})
+    --camera-id=1    (front, 3440x2448, fps={15, 24, 30}, zoom-range=[0,9, 10])
+        - 3264x2448
+        - 3264x1836
+        - 2560x1920
+        - 2688x1512
+        - 1920x1920
+        - 2560x1280
+        - 2048x1536
+        - 1920x1440
+        - 1920x1080
+        - 1600x1200
+        - 1920x960
+        - 1792x1008
+        - 1440x1080
+        - 1344x1008
+        - 1280x960
+        - 1080x1080
+        - 1280x720
+        - 1024x768
+        - 1024x576
+        - 800x600
+        - 720x480
+        - 640x480
+        - 640x360
+        - 352x288
+        - 320x240
+        - 176x144
+        - 3440x2448
